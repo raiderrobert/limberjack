@@ -1155,7 +1155,7 @@
           "items",
           "side"
         ],
-        "additionalProperties": false
+        "additionalProperties": {}
       }
     },
     "moves": {

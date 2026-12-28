@@ -28,6 +28,7 @@ export function resize(
 ) {
   const d = structuredClone(original),
     b = d.parts[id];
+  if (x === 1 && y === 1) return d;
   function scale(s: Shape) {
     if (index < 0) {
       s[1] *= x;

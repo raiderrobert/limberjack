@@ -194,6 +194,10 @@
       width: 28px;
       height: 30px;
     }
+    #current {
+      overflow-wrap: anywhere;
+      text-transform: none;
+    }
     #status {
       color: var(--accent);
       min-height: 24px;
@@ -251,6 +255,9 @@
       <p>Drag a hand to reach. Drag the head or body sideways to tilt.</p>
     </article>
     <aside>
+      <h2 id="current"></h2>
+      <button id="save">Save</button>
+      <button id="saveAs">Save as…</button>
       <h2>Face</h2>
       <section id="faces"></section>
       <div id="features" hidden>
@@ -292,13 +299,11 @@
       </div>
       <h2>Palette</h2>
       <section id="colors"></section>
-      <h2>Keep this pose</h2>
-      <button id="save">Save as…</button>
     </aside>
   </main>
   <footer>
-    Use Save as to keep a pose, face or direction. Export JSON saves the named
-    poses, proportions and palette.
+    Save updates the open pose. Save as makes a copy. Export JSON downloads the
+    design.
   </footer>
   <dialog id="help">
     <h1>Shortcuts</h1>
@@ -307,9 +312,9 @@
       >Y · M &nbsp; Next eyes · mouth<br />J · I · L · K &nbsp; Look left · up ·
       right · down<br />U &nbsp; Look straight ahead<br /></span
     >1–9 &nbsp; Play a move in order<br />D &nbsp; Paper · C &nbsp; Cycle
-    palette focus · P &nbsp; Edit proportions<br />S &nbsp; Save pose<br />Z,
-    Cmd+Z or Ctrl+Z &nbsp; Undo<br />O &nbsp; Open · E &nbsp; Export<br />?
-    &nbsp; Shortcuts · Esc &nbsp; Close
+    palette focus · P &nbsp; Edit proportions<br />S &nbsp; Save · Shift+S
+    &nbsp; Save as<br />Z, Cmd+Z or Ctrl+Z &nbsp; Undo<br />O &nbsp; Open · E
+    &nbsp; Export<br />? &nbsp; Shortcuts · Esc &nbsp; Close
     <form method="dialog"><button>Close</button></form>
   </dialog>
   <script data-app></script>

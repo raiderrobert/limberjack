@@ -2,7 +2,8 @@ import { validate, type Design, type Pose } from "./check.ts";
 import { hit, reach, clamp, mix, move, expression } from "./rig.ts";
 import { palette, resize } from "./design.ts";
 import { mount } from "./webgl.ts";
-declare const initial: Design;
+import { preserve } from "./preserve.ts";
+declare const initial: string;
 const el = (k: string) => document.getElementById(k)!;
 const canvas = el("stage") as HTMLCanvasElement,
   stage = mount(canvas);
@@ -10,24 +11,55 @@ const thumb = document.createElement("canvas");
 thumb.width = thumb.height = 180;
 const small = mount(thumb),
   keys = Object.keys;
-let d = validate(initial),
+let source = initial,
+  d = parse(source),
   name = keys(d.poses)[0],
   face = d.poses[name].face ?? keys(d.faces)[0],
   p = d.poses[name],
+  opened = { p, face },
+  destination: Pose | undefined,
   frame = 0;
-const history: { d: Design; name: string; face: string; p: Pose }[] = [];
+const history: {
+  source: string;
+  d: Design;
+  name: string;
+  face: string;
+  p: Pose;
+  opened: typeof opened;
+}[] = [];
+function parse(text: string) {
+  return validate(JSON.parse(text.replace(/^\uFEFF/, "")));
+}
+function edited() {
+  return name && !frame && JSON.stringify(p) !== JSON.stringify(opened.p);
+}
+function current() {
+  const changed = edited();
+  const title = name ? name + (changed ? ", changed" : "") : "Unsaved pose";
+  el("current").textContent = title;
+  (el("save") as HTMLButtonElement).disabled = !name || !!frame;
+  return title;
+}
 function message(t: string) {
+  current();
   el("status").textContent = t;
 }
 function stop() {
   drag = undefined;
-  if (frame) name = "";
+  if (frame && destination) {
+    p = destination;
+    opened = { p, face };
+  } else if (frame) name = "";
+  destination = undefined;
   cancelAnimationFrame(frame);
   frame = 0;
 }
-function remember() {
+function remember(restore?: typeof opened) {
   stop();
-  history.push(structuredClone({ d, name, face, p }));
+  history.push({
+    source,
+    ...structuredClone({ d, name, opened, p, face, ...restore }),
+  });
   if (history.length > 60) history.shift();
   (el("undo") as HTMLButtonElement).disabled = false;
 }
@@ -159,9 +191,13 @@ function features() {
       p = { ...p, expression: { ...base(), [k]: { [select.value]: 1 } } };
       refresh();
     };
-    let editing = false;
+    let editing = false,
+      interrupted = false;
     slider.oninput = () => {
-      if (!editing) remember();
+      if (!editing) {
+        interrupted = !!frame;
+        remember();
+      }
       editing = true;
       const v = Number(slider.value) / 100,
         i = Math.floor(v),
@@ -173,7 +209,10 @@ function features() {
       draw();
       message(slider.getAttribute("aria-valuetext")!);
     };
-    slider.onchange = () => (editing = false);
+    slider.onchange = () => {
+      editing = false;
+      if (interrupted) refresh();
+    };
   }
   const [x, y] = base().gaze ?? [0, 0];
   group(
@@ -244,7 +283,7 @@ function refresh() {
   );
   gallery();
   draw();
-  message((name || "Unsaved pose") + " / " + face);
+  message(current() + " / " + face);
 }
 function run(duration: number, sample: (ms: number) => Pose, title: string) {
   const start = performance.now();
@@ -255,11 +294,15 @@ function run(duration: number, sample: (ms: number) => Pose, title: string) {
     if (ms < duration) frame = requestAnimationFrame(tick);
     else {
       frame = 0;
+      destination = undefined;
+      p = { ...p, face: d.poses[name].face };
+      opened = { p, face };
       refresh();
       message(title + " / " + face);
     }
   }
   tick(start);
+  current();
 }
 function choose(k: string) {
   remember();
@@ -268,6 +311,7 @@ function choose(k: string) {
     d.poses[k].face || d.poses[k].expression
       ? d.poses[k]
       : { ...d.poses[k], expression: p.expression };
+  destination = target;
   name = k;
   face = d.poses[k].face ?? face;
   const duration = matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -275,7 +319,7 @@ function choose(k: string) {
     : 360;
   run(
     duration,
-    (ms) => (duration ? mix(d, start, target, ms / duration) : target),
+    (ms) => (ms < duration ? mix(d, start, target, ms / duration) : target),
     k,
   );
 }
@@ -293,6 +337,7 @@ function play(k: string) {
         ? next
         : { ...next, expression: start.expression };
     face = p.face ?? face;
+    opened = { p, face };
     refresh();
     message(k + " · still / " + face);
     return;
@@ -323,9 +368,9 @@ canvas.onpointerdown = (e) => {
   while (id && !["body", "head", "hand"].includes(d.parts[id].role))
     id = d.parts[id].parent;
   if (!id) return;
+  const interrupted = !!frame;
   remember();
-  name = "";
-  gallery();
+  if (interrupted) refresh();
   message("Editing " + id);
   drag = { id, x, start: p, pointer: e.pointerId };
   canvas.setPointerCapture(e.pointerId);
@@ -356,27 +401,54 @@ canvas.onlostpointercapture = () => (drag = undefined);
 el("undo").onclick = () => {
   if (history.length > 0) {
     stop();
-    ({ d, p, name, face } = history.pop()!);
+    ({ source, d, p, name, face, opened } = history.pop()!);
     refresh();
     message("Undid change");
   }
 };
-el("save").onclick = () => {
-  const k = prompt("New pose name")?.trim();
-  if (!k) return;
-  if (Object.hasOwn(d.poses, k)) {
-    message("Choose a new name.");
-    return;
+function save(k: string) {
+  if (frame) {
+    stop();
+    refresh();
   }
+  const old = Object.hasOwn(d.poses, k) ? d.poses[k] : undefined;
+  const same = k === name;
+  if (same && !edited()) return;
+  const pose = old
+    ? {
+        ...old,
+        angles: p.angles,
+        items: p.items,
+        side: p.side,
+        face: same ? (p.face === opened.p.face ? old.face : p.face) : face,
+        expression:
+          same && p.expression === opened.p.expression
+            ? old.expression
+            : p.expression,
+      }
+    : { ...p, face };
   try {
-    const next = validate({ ...d, poses: { ...d.poses, [k]: { ...p, face } } });
-    remember();
+    const next = validate({ ...d, poses: { ...d.poses, [k]: pose } });
+    if (same) remember();
+    remember(same ? opened : undefined);
     d = next;
     name = k;
+    p = { ...d.poses[k], expression: p.expression };
+    opened = { p, face };
     refresh();
   } catch (e) {
     message(String(e));
   }
+}
+el("save").onclick = () => save(name);
+el("saveAs").onclick = () => {
+  const k = prompt("New pose name")?.trim();
+  if (
+    !k ||
+    (Object.hasOwn(d.poses, k) && !confirm("Replace pose “" + k + "”?"))
+  )
+    return;
+  save(k);
 };
 el("theme").onclick = () =>
   (el("theme").textContent = document.body.classList.toggle("dark")
@@ -387,12 +459,17 @@ const file = el("file") as HTMLInputElement;
 el("open").onclick = () => file.click();
 file.onchange = async () => {
   try {
-    const next = validate(JSON.parse(await file.files![0].text()));
+    const text = new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+      await file.files![0].arrayBuffer(),
+    );
+    const next = parse(text);
     remember();
+    source = text;
     d = next;
     name = keys(d.poses)[0];
     p = d.poses[name];
     face = p.face ?? keys(d.faces)[0];
+    opened = { p, face };
     refresh();
   } catch (e) {
     message(String(e));
@@ -403,7 +480,7 @@ file.onchange = async () => {
 el("export").onclick = () => {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(
-    new Blob([JSON.stringify(d, null, 2)], { type: "application/json" }),
+    new Blob([preserve(source, d)], { type: "application/json" }),
   );
   a.download = d.name + ".json";
   a.click();
@@ -435,16 +512,22 @@ document.onkeydown = (e) => {
     e.key.startsWith("Arrow")
   )
     return;
-  if (e.target instanceof HTMLSelectElement && e.key.length === 1) return;
+  if (
+    e.target instanceof HTMLSelectElement &&
+    e.key.length === 1 &&
+    !["s", "z"].includes(e.key.toLowerCase())
+  )
+    return;
   const k = e.key.toLowerCase(),
     id: Record<string, string> = {
-      s: "save",
+      s: e.shiftKey ? "saveAs" : "save",
       z: "undo",
       o: "open",
       e: "export",
       d: "theme",
       "?": "keys",
     };
+  if (k === "s" && e.repeat) return;
   function next(list: string[], current: string, step = 1) {
     return list[(list.indexOf(current) + step + list.length) % list.length];
   }

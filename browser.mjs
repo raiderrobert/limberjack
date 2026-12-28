@@ -44,6 +44,137 @@ try {
   };
   await page.waitForSelector("#poses button");
   await page.screenshot({ path: dir + "/studio.png" });
+  const exported = async () => {
+    await page.waitForTimeout(125);
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      click("#export"),
+    ]);
+    return read(await download.path(), "utf8");
+  };
+  const source = read(file, "utf8");
+  assert.equal(await exported(), source);
+  const first = Object.keys(d.poses)[0];
+  const saved = async () =>
+    JSON.parse((await exported()).replace(/^\uFEFF/, "")).poses[first];
+  if (file === "example.json") {
+    const original = await pixels();
+    const thumb = () =>
+      page
+        .locator("#poses canvas")
+        .first()
+        .evaluate((c) => c.toDataURL());
+    const start = await thumb();
+    for (const [index, undo] of ["z", "Meta+z", "Control+z", null].entries()) {
+      await page.selectOption("#mouth", "open");
+      assert.equal(await page.textContent("#current"), "rest, changed");
+      if (index) await page.keyboard.press("s");
+      else await click("#save");
+      assert.deepEqual((await saved()).expression.mouth, { open: 1 });
+      assert.notEqual(await thumb(), start);
+      if (undo) await page.keyboard.press(undo);
+      else await click("#undo");
+      assert.ok((await pixels()) === original && (await thumb()) === start);
+      assert.equal(await exported(), source);
+    }
+    for (const [key, get] of [
+      ["f", (p) => p.face],
+      ["r", (p) => p.side],
+      ["y", (p) => p.expression?.eyes],
+      ["j", (p) => p.expression?.gaze],
+      ["eyesMix", (p) => p.expression?.eyes],
+      ["mouthMix", (p) => p.expression?.mouth],
+    ]) {
+      if (key.length === 1) await page.keyboard.press(key);
+      else
+        await page.locator("#" + key).evaluate((i) => {
+          i.value = "50";
+          i.dispatchEvent(new Event("input"));
+          i.dispatchEvent(new Event("change"));
+        });
+      await click("#save");
+      assert.notDeepEqual(get(await saved()), get(d.poses[first]), key);
+      await click("#undo");
+      assert.equal(await exported(), source);
+    }
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.keyboard.press("f");
+    await page.selectOption("#eyes", "sleepy");
+    await click('#moves button:text-is("wave")');
+    assert.equal(await page.textContent("#current"), "rest");
+    await page.waitForFunction(() => !document.querySelector("#save").disabled);
+    await click('#faces button:text-is("joy")');
+    await click("#save");
+    assert.equal((await saved()).face, "joy");
+    await click("#undo");
+    await page.evaluate(() => {
+      document.querySelectorAll("#poses button")[1].click();
+      const slider = document.querySelector("#mouthMix");
+      slider.value = "50";
+      slider.dispatchEvent(new Event("input"));
+      slider.dispatchEvent(new Event("change"));
+    });
+    assert.equal(
+      await page.textContent("#poses [aria-pressed=true]"),
+      "delivery",
+    );
+    await page.keyboard.press("ArrowLeft");
+    await page.waitForFunction(() => !document.querySelector("#save").disabled);
+    await page.keyboard.press("ArrowRight");
+    page.once("dialog", (dialog) => dialog.accept("Transition"));
+    await page.keyboard.press("Shift+s");
+    assert.deepEqual(
+      JSON.parse(await exported()).poses.Transition.angles,
+      d.poses.delivery.angles,
+    );
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const input = structuredClone(d);
+    Object.assign(input.poses.rest, {
+      frame: [1, 1, 0, 0],
+      hidden: ["foot"],
+      extra: 'quoted "猫" {}',
+    });
+    const opened =
+      "\ufeff" + JSON.stringify(input, null, "\t").replaceAll("\n", "\r\n");
+    await page.locator("#file").setInputFiles({
+      name: "test.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(opened),
+    });
+    await page.waitForFunction(
+      () =>
+        !document.querySelector("#status").textContent.startsWith("Exported"),
+    );
+    assert.equal(await exported(), opened);
+    await page.keyboard.press("r");
+    for (const replace of [false, true]) {
+      page.once("dialog", (dialog) => {
+        page.once("dialog", (confirmation) =>
+          replace ? confirmation.accept() : confirmation.dismiss(),
+        );
+        return dialog.accept(first);
+      });
+      await page.keyboard.press("Shift+s");
+      assert.deepEqual(await saved(), {
+        ...input.poses.rest,
+        side: replace ? "left" : "right",
+      });
+    }
+    await click("#undo");
+    assert.equal(await exported(), opened);
+    await click('#poses button:text-is("wave")');
+    page.once("dialog", (dialog) => {
+      page.once("dialog", (confirm) => confirm.accept());
+      return dialog.accept("rest");
+    });
+    await click("#saveAs");
+    const replaced = await saved();
+    for (const k of ["frame", "hidden", "extra"])
+      assert.deepEqual(replaced[k], input.poses.rest[k]);
+    assert.deepEqual(replaced.angles, input.poses.wave.angles);
+    await page.reload();
+    await page.waitForSelector("#poses button");
+  }
   if (d.expressions) {
     for (const key of ["y", "m", "j", "u", "i", "u", "l", "u", "k", "u"])
       await changed(() => page.keyboard.press(key));
@@ -125,6 +256,10 @@ try {
         await page.mouse.up();
       });
       assert.equal(await status(), "Editing " + id);
+      if (key === "Meta+z") {
+        await page.keyboard.press("s");
+        assert.notDeepEqual((await saved()).angles, p.angles);
+      }
       await page.keyboard.press(key);
       assert.equal(await status(), "Undid change", key);
       assert.equal((await pixels()) === original, true, key);
@@ -169,6 +304,7 @@ try {
   await page.selectOption("#part", "head");
   await page.focus("#width");
   await page.keyboard.press("ArrowRight");
+  assert.notDeepEqual(JSON.parse(await exported()).parts.head, d.parts.head);
   const scaled = await thumbs();
   assert.ok(
     scaled.every((s, i) =>
@@ -179,12 +315,20 @@ try {
   );
   await click("#undo");
   assert.deepEqual(await thumbs(), initialThumbs);
+  await page.focus("#width");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowLeft");
+  assert.equal(await exported(), source);
   await page.selectOption("#part", "head");
   await page.selectOption("#shape", "0");
   await changed(async () => {
     await page.focus("#height");
     await page.keyboard.press("ArrowRight");
   });
+  assert.notDeepEqual(
+    JSON.parse(await exported()).parts.head.shapes[0],
+    d.parts.head.shapes[0],
+  );
   await click("#undo");
   await page.selectOption("#part", "arm");
   await changed(async () => {
@@ -219,7 +363,7 @@ try {
     assert.match(await status(), /609eee/);
   }
   page.once("dialog", (dialog) => dialog.accept("New pose"));
-  await click("#save");
+  await click("#saveAs");
   assert.match(await status(), /^New pose/);
   const [download] = await Promise.all([
     page.waitForEvent("download"),

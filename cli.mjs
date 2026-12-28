@@ -12,9 +12,8 @@ const [command, file, dir = "dist"] = process.argv.slice(2);
 if (!["pose", "sheet"].includes(command))
   throw Error("Usage: limberjack pose|sheet [design.json] [output directory]");
 const asset = (name) => read(new URL(name, import.meta.url), "utf8");
-const d = validate(
-  JSON.parse(file ? read(file, "utf8") : asset("../example.json")),
-);
+const source = file ? read(file, "utf8") : asset("../example.json");
+const d = validate(JSON.parse(source.replace(/^\uFEFF/, "")));
 mkdirSync(dir, { recursive: true });
 const out = (name) => join(dir, name);
 console.log(
@@ -26,7 +25,7 @@ console.log(
 write(
   out("pose.html"),
   asset("template.html").replace("INITIAL_DESIGN", () =>
-    JSON.stringify(d).replaceAll("<", "\\u003c"),
+    JSON.stringify(source).replaceAll("<", "\\u003c"),
   ),
 );
 if (command === "sheet") {
