@@ -68,7 +68,10 @@ export function hit(
   x: number,
   y: number,
 ) {
-  const w = world(d, p);
+  const w = world(d, p, face);
+  const [sx, sy, tx, ty] = p.frame ?? [1, 1, 0, 0];
+  x = (x - (p.side === "left" ? -tx : tx)) / sx;
+  y = (y - ty) / sy;
   for (const { id, shape } of paint(d, p, face).reverse()) {
     const t = w[id],
       q = point(

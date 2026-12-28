@@ -1,5 +1,5 @@
 import { edges } from "./paths.ts";
-import { z } from "zod";
+import * as z from "zod";
 import { world, inside, point, rad } from "./rig.ts";
 const key = z
   .string()
@@ -40,6 +40,9 @@ const part = z.strictObject({
   shapes: z.array(shape).min(1),
   front: z.array(shape).optional(),
   upright: z.boolean().optional(),
+  hinge: z.boolean().optional(),
+  floating: z.boolean().optional(),
+  look: z.strictObject({ turn: pair, slide: pair }).optional(),
 });
 const side = z.enum(["left", "right"]);
 const layers = z.record(key, z.record(key, z.array(shape)));
@@ -64,6 +67,8 @@ export const schema = z.strictObject({
         softness: unit.positive().optional(),
         facet: unit.optional(),
         flat: unit.nonnegative().optional(),
+        glow: unit.nonnegative().optional(),
+        grainOnly: unit.nonnegative().optional(),
       }),
     )
     .optional(),
@@ -72,6 +77,7 @@ export const schema = z.strictObject({
   expressions: z
     .strictObject({
       eyes: layers,
+      mouthFirst: z.boolean().optional(),
       mouth: layers,
       named: z.record(key, expression),
     })
@@ -80,6 +86,7 @@ export const schema = z.strictObject({
     key,
     z.strictObject({
       angles: z.record(key, n),
+      frame: z.tuple([size, size, n, n]).optional(),
       items: z.array(key),
       hidden: z.array(key).optional(),
       side,
@@ -157,7 +164,7 @@ export function check(d: Design, p: Pose, label: string) {
         d.parts[h]?.role === "hand" &&
           !hands.has(h) &&
           Math.hypot(w[h].x - w[id].x, w[h].y - w[id].y) < 0.001 &&
-          b.shapes.some((s) => inside(s, 0, 0)),
+          (b.floating || b.shapes.some((s) => inside(s, 0, 0))),
         at + ".items." + id + " not in hand",
       );
       hands.add(h);
@@ -169,19 +176,27 @@ export function check(d: Design, p: Pose, label: string) {
       b.shapes.some((s) => s[7] !== 0),
       at + ".parts." + k + " invisible",
     );
-    need(connected(b.shapes), at + ".parts." + k + " disconnected shapes");
     need(
-      b.shapes.some((s) => {
-        const { x, y } = point(w[k], s[1], s[2]);
-        return s[7] !== 0 && Math.max(Math.abs(x), Math.abs(y)) < d.span / 2;
-      }),
+      b.floating || connected(b.shapes),
+      at + ".parts." + k + " disconnected shapes",
+    );
+    need(
+      p.hidden?.includes(k) ||
+        b.shapes.some((s) => {
+          const [sx, sy, tx, ty] = p.frame ?? [1, 1, 0, 0];
+          const { x, y } = point(w[k], s[1], s[2]);
+          return (
+            s[7] !== 0 &&
+            Math.max(Math.abs(x * sx + tx), Math.abs(y * sy + ty)) < d.span / 2
+          );
+        }),
       at + ".parts." + k + " outside frame",
     );
-    if (!b.parent) continue;
+    if (!b.parent || b.floating) continue;
     const t = w[b.parent],
       q = point(t, ...b.at);
     need(
-      Math.hypot(q.x - w[k].x, q.y - w[k].y) < 0.001 &&
+      (b.look || Math.hypot(q.x - w[k].x, q.y - w[k].y) < 0.001) &&
         b.shapes.some((s) => inside(s, 0, 0, 1)) &&
         d.parts[b.parent].shapes.some((s) => inside(s, ...b.at, 1)),
       at + ".parts." + k + " detached",
@@ -244,7 +259,16 @@ export function validate(input: unknown) {
         path + ".parent",
       );
     if (b.upright) need(b.role === "prop", path + ".upright");
+    if (b.hinge)
+      need(b.role === "hand" && Math.hypot(...b.at) > 0, path + ".hinge");
     if (b.role === "hand") {
+      const link = d.parts[b.parent!];
+      need(
+        !b.look && !link.look && (b.hinge || !d.parts[link.parent!]?.look),
+        path + ".look on reach chain",
+      );
+    }
+    if (b.role === "hand" && !b.hinge) {
       const lower = d.parts[b.parent!],
         upper = d.parts[lower.parent!];
       need(

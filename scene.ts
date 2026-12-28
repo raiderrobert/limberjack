@@ -74,12 +74,17 @@ export function actor(
   }
   function at(part: string) {
     const p = sample(),
-      t = world(d, p)[part],
+      t = world(d, p, face)[part],
+      [sx, sy, tx, ty] = p.frame ?? [1, 1, 0, 0],
       flip = p.side === "left" ? -1 : 1;
     return {
-      x: body.x + t.x * scale * flip,
-      y: body.y + t.y * scale,
-      angle: t.a * rad * flip,
+      x: body.x + (sx * t.x + tx) * scale * flip,
+      y: body.y + (sy * t.y + ty) * scale,
+      angle:
+        (sx === sy
+          ? t.a * rad
+          : Math.atan2(sy * Math.sin(t.a * rad), sx * Math.cos(t.a * rad))) *
+        flip,
     };
   }
   function update() {

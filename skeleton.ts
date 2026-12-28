@@ -9,7 +9,15 @@ export function point({ x, y, a }: Transform, u: number, v: number) {
     s = Math.sin(a * rad);
   return { x: x + u * c - v * s, y: y + u * s + v * c };
 }
-export function world(d: Design, p: Pose) {
+export function world(d: Design, p: Pose, face?: string | Expression) {
+  const exp =
+    typeof face === "object"
+      ? face
+      : (p.expression ?? d.expressions?.named[face ?? p.face ?? ""]);
+  const [gx, gy] = exp?.gaze ?? [0, 0];
+  const gaze = clamp(gy + gx * (p.side === "left" ? -1 : 1), -1, 1);
+  const amount = (pair: [number, number]) =>
+    pair[gaze < 0 ? 0 : 1] * Math.abs(gaze);
   const out: Record<string, Transform> = Object.create(null);
   for (const [id, b] of Object.entries(d.parts)) {
     const parent = b.parent ? out[b.parent] : { x: 0, y: 0, a: 0 };
@@ -26,10 +34,11 @@ export function world(d: Design, p: Pose) {
         hi,
       );
     }
-    out[id] = {
-      ...point(parent, ...b.at),
-      a: b.upright ? angle : parent.a + angle,
-    };
+    const a = b.upright
+      ? angle
+      : parent.a + angle + (b.look ? amount(b.look.turn) : 0);
+    const t = { ...point(parent, ...b.at), a };
+    out[id] = b.look ? { ...point(t, amount(b.look.slide), 0), a } : t;
   }
   return out;
 }
@@ -48,6 +57,11 @@ export function mix(d: Design, p: Pose, q: Pose, f: number): Pose {
     angles[id] = a + (z - a) * s;
   }
   const result = { ...(s < 0.5 ? p : q), angles };
+  if (p.frame || q.frame) {
+    const a = p.frame ?? [1, 1, 0, 0],
+      b = q.frame ?? [1, 1, 0, 0];
+    result.frame = a.map((v, i) => v + (b[i] - v) * s) as Pose["frame"];
+  }
   if (d.expressions && (p.expression || q.expression || (p.face && q.face))) {
     const base = Object.keys(d.faces)[0];
     result.expression = blend(
@@ -84,11 +98,30 @@ export function reach(
   id: string,
   x: number,
   y: number,
+  face?: string | Expression,
 ): Pose {
-  const w = world(d, p),
+  const [sx, sy, tx, ty] = p.frame ?? [1, 1, 0, 0];
+  x = (x - (p.side === "left" ? -tx : tx)) / sx;
+  y = (y - ty) / sy;
+  const w = world(d, p, face),
     hand = d.parts[id],
     e = hand.parent!,
     u = d.parts[e].parent!;
+  if (hand.hinge) {
+    const part = d.parts[e],
+      dx = (p.side === "left" ? -x : x) - w[e].x,
+      dy = y - w[e].y;
+    const target =
+      (Math.atan2(dy, dx) - Math.atan2(hand.at[1], hand.at[0])) / rad -
+      (part.parent ? w[part.parent].a : 0);
+    const [lo, hi] = part.limits;
+    const a = clamp(
+      target + 360 * Math.round(((lo + hi) / 2 - target) / 360),
+      lo,
+      hi,
+    );
+    return { ...p, angles: { ...p.angles, [e]: a } };
+  }
   const upper = d.parts[u],
     lower = d.parts[e],
     l = upper.length!,
@@ -122,7 +155,7 @@ export function reach(
         ...[-360, 0, 360].map((turn) => clamp(aim + turn, ...lower.limits)),
       ]) {
         const q = { ...p, angles: { ...p.angles, [u]: v, [e]: elbow } };
-        const h = world(d, q)[id];
+        const h = world(d, q, face)[id];
         const error =
           Math.hypot(h.x - w[u].x - dx, h.y - w[u].y - dy) +
           0.0001 *
@@ -167,7 +200,7 @@ export function paint(d: Design, p: Pose, face: string | Expression) {
       ? face
       : (p.expression ?? d.expressions?.named[face]);
   const [gx, gy] = exp?.gaze ?? [0, 0];
-  const w = world(d, p),
+  const w = world(d, p, face),
     list: { id: string; shape: Shape; t: Transform }[] = [];
   for (const [id, b] of Object.entries(d.parts).sort(
     (a, b) => a[1].layer - b[1].layer,
@@ -200,7 +233,9 @@ export function paint(d: Design, p: Pose, face: string | Expression) {
     function details(key: string) {
       if (name) add(key, d.faces[name]?.[key] ?? []);
       if (exp && d.expressions)
-        for (const channel of ["eyes", "mouth"] as const)
+        for (const channel of d.expressions.mouthFirst
+          ? (["mouth", "eyes"] as const)
+          : (["eyes", "mouth"] as const))
           for (const [variant, weight] of Object.entries(exp[channel]))
             if (weight > 0)
               add(key, d.expressions[channel][variant]?.[key] ?? [], weight);

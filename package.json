@@ -1,6 +1,6 @@
 {
   "name": "limberjack",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Pose a character, draw it in WebGL and check every pose from one JSON design.",
   "exports": {
     ".": {

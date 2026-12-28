@@ -36,7 +36,7 @@ Use `character.schema.json` for field types. The build and editor also check rel
 ]
 ```
 
-SVG coordinates are local drawing units, with the origin at the shape center. Fit the path, including half the line width, inside the half sizes. Use M, L, H, V, Q, T, C, S, A and Z, absolute or relative. Close every filled subpath with Z. Fills use even-odd winding. For a line, supply one open subpath and a positive width. Joins are round. Caps are `round` (default) or `flat`. The optional `view` pair preserves the original half sizes when the editor stretches a path. WebGL and hit tests flatten curves at runtime; the drawing list preserves the original string. The runtime uses the MIT-licensed svgpath parser and arc converter.
+SVG coordinates are local drawing units, with the origin at the shape center. Fit the path, including half the line width, inside the half sizes. Use M, L, H, V, Q, T, C, S, A and Z, absolute or relative. Close every filled subpath with Z. Fills use even-odd winding. For a line, supply a positive width. Use one open subpath for flat ends. Round strokes can contain multiple subpaths or close with Z. Joins are round. Caps are `round` (default) or `flat`. The optional `view` pair preserves the original half sizes when the editor stretches a path. WebGL and hit tests flatten curves at runtime; the drawing list keeps curves but no longer promises the original spelling. The runtime uses the MIT-licensed svgpath parser and arc converter.
 
 ## Draw into your own picture
 
@@ -61,9 +61,24 @@ function paintOn(ctx: CanvasRenderingContext2D, d: Design, pose: Pose) {
 }
 ```
 
-Translate to the character center and scale by desired width divided by `d.span` before calling. Draw foreground objects after the loop. The function itself needs no browser, canvas, parser or WebGL. It reads a validated design and never writes to it. Treat the returned data as read-only.
+Translate to the character center and scale by desired width divided by `d.span` before calling. Draw foreground objects after the loop. The function itself needs no browser, canvas or WebGL. It reads a validated design and never writes to it. Treat the returned data as read-only.
 
 The stable contract across compatible releases is back-to-front order, `id` (part or prop), `path` (local SVG data), optional `line` (otherwise fill), `color` (palette key), `opacity`, `material` (settings or an empty object), and `transform` in Canvas order [a,b,c,d,e,f]. A point maps to [ax+cy+e, bx+dy+f]. The matrix includes facing, rotation, translation and path scaling. Do not mirror a second time. Shape counts, generated path spelling and the renderer’s extra `shape` data are not stable. The example paints flat colors; use `material` for your own brush.
+
+### Upload paths once
+
+```ts
+import { paths, drawing } from "limberjack/drawing"
+
+const catalog = new Map(paths(d).map(path => [path, new Path2D(path)]))
+for (const item of drawing(d, pose, "joy")) {
+  const geometry = catalog.get(item.path)!
+}
+```
+
+For one unchanged design, every path from `drawing` belongs to `paths(d)`, even during a move, blend or change of direction. The list includes clothing, fingers, props and expressions that are not visible yet. Use the string as the key, not its index. A frame may show or hide shapes and change transforms and opacity. Rebuild the catalog after editing the design.
+
+As of 0.3, paths use absolute M, L, H, V, C, Q and Z only. Relative commands and smooth curves expand to explicit coordinates. Arcs, including ellipse and rounded box corners, become cubic approximations. Save the design, not the returned paths, to keep the original commands. The sheet command warns about flat caps and compares even-odd and nonzero fills on a 600 px raster. Tiny differences can escape this check.
 
 ## Combine eyes and mouths
 
@@ -79,6 +94,12 @@ const shapes = drawing(d, pose, mix)
 ```
 
 A gaze of [0,0] looks ahead. Values from −1 to 1 move left to right and up to down in the head’s frame, accounting for mirroring. Pass the same expression to draw or hit. A pose’s `expression` overrides a named combination. Passing an expression directly overrides both. In the editor, Y cycles eyes and M cycles mouths. Sliders blend adjacent choices. J/I/L/K look left/up/right/down and U centers. Save as keeps the combination on the pose. The sheet includes all named faces and all eye/mouth combinations on both backgrounds. Large sets continue in sheet-2.png and subsequent files.
+
+To turn a group, put `"look": {"turn": [-6, 6], "slide": [-1, 1]}` on its parent part. The two entries give the negative and positive limits in degrees and drawing units. The part rotates at its pivot, then slides along its rotated x axis. Children follow. Left and up use the negative end when facing right, right and down the positive end. Mirroring reverses horizontal input. Diagonal input adds the two components and clamps to one. Leave `gaze` off individual shapes for fixed pupils. Set `expressions.mouthFirst` to draw mouths before eyes.
+
+Keep look off the hand and its one or two reach links. For a moving ancestor pass the same face to `reach(d, pose, id, x, y, face)` as to drawing.
+
+A hand with `hinge: true` reaches by rotating its parent, without an elbow. Its nonzero `at` gives the grip offset. Use `floating: true` for separately anchored artwork that need not touch its pivot or form a connected silhouette. Props still attach at the hand point. A pose can set `frame: [scaleX, scaleY, offsetX, offsetY]` to scale and place the whole drawing before it is mirrored. This is a drawing transform, not a change to the scene collision body. Materials can set `glow` for a radial falloff or `grainOnly` for sparse color over the layer below, both from 0 to 1.
 
 ## Edit the design
 

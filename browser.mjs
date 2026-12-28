@@ -45,7 +45,7 @@ try {
   await page.waitForSelector("#poses button");
   await page.screenshot({ path: dir + "/studio.png" });
   if (d.expressions) {
-    for (const key of ["y", "m", "j", "i", "l", "k", "u"])
+    for (const key of ["y", "m", "j", "u", "i", "u", "l", "u", "k", "u"])
       await changed(() => page.keyboard.press(key));
     for (const k of ["eyes", "mouth"]) {
       const slider = page.locator("#" + k + "Mix");
@@ -140,7 +140,13 @@ try {
   await page.focus("#width");
   await page.keyboard.press("ArrowRight");
   const scaled = await thumbs();
-  assert.ok(scaled.every((s, i) => s !== initialThumbs[i]));
+  assert.ok(
+    scaled.every((s, i) =>
+      Object.values(d.poses)[i].hidden?.includes("head")
+        ? s === initialThumbs[i]
+        : s !== initialThumbs[i],
+    ),
+  );
   await click("#undo");
   assert.deepEqual(await thumbs(), initialThumbs);
   await page.selectOption("#part", "head");

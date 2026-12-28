@@ -1,5 +1,5 @@
 import parse from "svgpath/lib/path_parse.js";
-import arc from "svgpath/lib/a2c.js";
+import { portable } from "./portable.ts";
 import type { Shape } from "./check.ts";
 type Edge = [number, number, number, number];
 const cache = new Map<string, Edge[]>();
@@ -40,16 +40,13 @@ export function edges(shape: Shape) {
   const key = Number(line) + ":" + radius + ":" + tolerance + ":" + path;
   const saved = cache.get(key);
   if (saved) return saved;
-  const { err, segments } = parse(path);
+  const { err, segments } = parse(portable(path, line));
   if (err) throw Error(err);
   const out: Edge[] = [];
   let x = 0,
     y = 0,
     u = 0,
     v = 0,
-    px = 0,
-    py = 0,
-    last = "",
     open = false;
   function edge(a: number, b: number) {
     if (!Number.isFinite(a + b) || out.length >= 100000)
@@ -87,61 +84,32 @@ export function edges(shape: Shape) {
     cubic(ax, ay, k, l, (k + m) / 2, (l + n) / 2, depth + 1);
     cubic(m, n, cx, cy, e, f, depth + 1);
   }
-  for (const [cmd, ...args] of segments) {
-    const op = cmd.toUpperCase(),
-      relative = op !== cmd;
-    const a = args.map(
-      (z, i) =>
-        z +
-        (relative && (op !== "A" || i >= 5)
-          ? op === "V" || (op !== "H" && (op === "A" ? i === 6 : i % 2))
-            ? y
-            : x
-          : 0),
-    );
+  for (const [op, ...a] of segments) {
     if (op === "M") {
-      if (open || (line && out.length))
-        throw Error("Close each fill or use one open stroke");
+      if (open && line && radius)
+        throw Error("Use separate flat-ended strokes");
       x = u = a[0];
       y = v = a[1];
       open = true;
-    } else if (!open) throw Error("Expected a move");
-    else if (op === "Z") {
-      if (line) throw Error("Use an open stroke");
+    } else if (op === "Z") {
+      if (radius) throw Error("Use round joins for closed lines");
       edge(u, v);
       open = false;
-    } else if (op === "A") {
-      const [rx, ry, phi, fa, fs] = args;
-      const curves =
-        rx && ry && (x !== a[5] || y !== a[6])
-          ? arc(x, y, a[5], a[6], fa, fs, rx, ry, phi)
-          : [];
-      if (!curves.length) edge(a[5], a[6]);
-      for (const s of curves) cubic(s[2], s[3], s[4], s[5], s[6], s[7]);
-    } else if (op === "L") edge(a[0], a[1]);
-    else if (op === "H") edge(a[0], y);
+    } else if (op === "H") edge(a[0], y);
     else if (op === "V") edge(x, a[0]);
-    else if (["C", "S", "Q", "T"].includes(op)) {
-      if (op === "S" || op === "T") {
-        const reflect = (op === "S" ? "CS" : "QT").includes(last);
-        a.unshift(reflect ? 2 * x - px : x, reflect ? 2 * y - py : y);
-      }
-      px = a.at(-4)!;
-      py = a.at(-3)!;
-      if (a.length === 4)
-        cubic(
-          (x + 2 * px) / 3,
-          (y + 2 * py) / 3,
-          (a[2] + 2 * px) / 3,
-          (a[3] + 2 * py) / 3,
-          a[2],
-          a[3],
-        );
-      else cubic(a[0], a[1], a[2], a[3], a[4], a[5]);
-    } else throw Error("Unsupported path command");
-    last = op;
+    else if (op === "L") edge(a[0], a[1]);
+    else if (op === "Q")
+      cubic(
+        (x + 2 * a[0]) / 3,
+        (y + 2 * a[1]) / 3,
+        (a[2] + 2 * a[0]) / 3,
+        (a[3] + 2 * a[1]) / 3,
+        a[2],
+        a[3],
+      );
+    else cubic(a[0], a[1], a[2], a[3], a[4], a[5]);
   }
-  if (open !== line || !out.length)
+  if ((open && !line) || !out.length)
     throw Error("Use Z for closed outlines and a width for open lines");
   if (radius) caps(out, radius, true);
   if (cache.size >= 256) cache.clear();

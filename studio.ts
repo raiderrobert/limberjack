@@ -337,7 +337,7 @@ canvas.onpointermove = (e) => {
     b = d.parts[id];
   p =
     b.role === "hand"
-      ? reach(d, p, id, x, y)
+      ? reach(d, p, id, x, y, face)
       : {
           ...start,
           angles: {
