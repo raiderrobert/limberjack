@@ -93,13 +93,25 @@ const mix = blend(bright, { ...bright, mouth: smile.mouth, gaze: [-1, 0] }, 0.6)
 const shapes = drawing(d, pose, mix)
 ```
 
-A gaze of [0,0] looks ahead. Values from −1 to 1 move left to right and up to down in the head’s frame, accounting for mirroring. Pass the same expression to draw or hit. A pose’s `expression` overrides a named combination. Passing an expression directly overrides both. In the editor, Y cycles eyes and M cycles mouths. Sliders blend adjacent choices. J/I/L/K look left/up/right/down and U centers. Save as keeps the combination on the pose. The sheet includes all named faces and all eye/mouth combinations on both backgrounds. Large sets continue in sheet-2.png and subsequent files.
+A gaze of [0,0] looks ahead. Values from −1 to 1 move left to right and up to down in the head’s frame, accounting for mirroring. Pass the same expression to draw or hit. A pose’s `expression` overrides a named combination. Passing an expression directly overrides both. In the editor, Y cycles eyes and M cycles mouths. Sliders blend adjacent choices. J/I/L/K look left/up/right/down and U centers. Save keeps the combination on the pose. The sheet includes all named faces and all eye/mouth combinations on both backgrounds. Large sets continue in sheet-2.png and subsequent files.
 
 To turn a group, put `"look": {"turn": [-6, 6], "slide": [-1, 1]}` on its parent part. The two entries give the negative and positive limits in degrees and drawing units. The part rotates at its pivot, then slides along its rotated x axis. Children follow. Left and up use the negative end when facing right, right and down the positive end. Mirroring reverses horizontal input. Diagonal input adds the two components and clamps to one. Leave `gaze` off individual shapes for fixed pupils. Set `expressions.mouthFirst` to draw mouths before eyes.
 
 Keep look off the hand and its one or two reach links. For a moving ancestor pass the same face to `reach(d, pose, id, x, y, face)` as to drawing.
 
 A hand with `hinge: true` reaches by rotating its parent, without an elbow. Its nonzero `at` gives the grip offset. Use `floating: true` for separately anchored artwork that need not touch its pivot or form a connected silhouette. Props still attach at the hand point. A pose can set `frame: [scaleX, scaleY, offsetX, offsetY]` to scale and place the whole drawing before it is mirrored. This is a drawing transform, not a change to the scene collision body. Materials can set `glow` for a radial falloff or `grainOnly` for sparse color over the layer below, both from 0 to 1.
+
+## Change a pose
+
+Open `pose.html` and pick a pose. Drag a hand, head or body, or change the face, gaze or direction. The pose name now says “changed.”
+
+- **Save** (S) updates that pose and its thumbnail. To put the previous pose back, click **Undo** or press Z, Cmd+Z or Ctrl+Z.
+- **Save as…** (Shift+S) makes a new pose. If the name already exists, the page asks before replacing it.
+- **Export JSON** downloads the saved poses and any palette or proportion changes. Save your pose before exporting. The page keeps the file’s original formatting so you can see what changed in a diff.
+
+Replacing a pose keeps the destination’s frame, hidden parts and custom fields. The editor accepts extra pose fields, so check the spelling of optional keys if they have no effect.
+
+Save only changes the design in the open page. Keep the downloaded JSON and use **Open JSON** to resume work later.
 
 ## Edit the design
 

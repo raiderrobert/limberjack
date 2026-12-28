@@ -84,7 +84,7 @@ export const schema = z.strictObject({
     .optional(),
   poses: z.record(
     key,
-    z.strictObject({
+    z.looseObject({
       angles: z.record(key, n),
       frame: z.tuple([size, size, n, n]).optional(),
       items: z.array(key),
