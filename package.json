@@ -1,19 +1,55 @@
 {
   "name": "limberjack",
+  "version": "0.1.0",
+  "description": "Pose a character, draw it in WebGL and check every pose from one JSON design.",
+  "exports": {
+    ".": {
+      "types": "./dist/runtime.d.ts",
+      "import": "./dist/runtime.js"
+    },
+    "./scene": {
+      "types": "./dist/scene.d.ts",
+      "import": "./dist/scene.js"
+    },
+    "./example.json": "./example.json",
+    "./schema": "./character.schema.json"
+  },
+  "types": "./dist/runtime.d.ts",
+  "bin": {
+    "limberjack": "./dist/cli.js"
+  },
+  "files": [
+    "dist/*.d.ts",
+    "dist/runtime.js",
+    "dist/scene.js",
+    "dist/cli.js",
+    "dist/render.js",
+    "dist/template.html",
+    "example.json",
+    "character.schema.json",
+    "GUIDE.md",
+    "pip.png",
+    "dist/pose.html",
+    "dist/post.html"
+  ],
   "private": true,
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "vitest run --maxWorkers=1 && node browser.mjs",
+    "test": "vitest run --maxWorkers=1 && node browser.mjs && node post-test.mjs",
     "sheet": "node build.mjs --sheet"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
     "esbuild": "^0.28.2",
-    "playwright": "1.66.1",
     "prettier": "^3.10.3",
+    "sceneweave": "https://github.com/raiderrobert/sceneweave/releases/download/v0.6.0/sceneweave-0.6.0.tgz",
     "typescript": "^7.1.2",
-    "vitest": "^5.1.2",
-    "zod": "^4.6.7"
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "playwright": "1.66.1",
+    "zod": "4.6.7"
   }
 }

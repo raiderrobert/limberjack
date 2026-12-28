@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>The post room · Limberjack</title>
+  <style>
+    body {
+      background: #faf6e9;
+      color: #222d32;
+      margin: 6vh auto;
+      padding: 0 4vw;
+      max-width: 970px;
+      font:
+        17px/1.5 "Avenir Next",
+        Verdana,
+        sans-serif;
+    }
+    header,
+    footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header {
+      border-top: 4px double;
+      padding-top: 20px;
+    }
+    h1 {
+      margin: 0;
+      font: italic 46px Georgia;
+    }
+    canvas {
+      width: 100%;
+      background: #f2e9d2;
+      touch-action: none;
+      cursor: grab;
+      display: block;
+    }
+    canvas:active {
+      cursor: grabbing;
+    }
+    button {
+      padding: 8px 14px;
+      font: inherit;
+      background: transparent;
+      color: inherit;
+      border: 1px solid;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #233d46;
+      color: #fff;
+    }
+    footer {
+      border-bottom: 1px solid;
+      padding: 16px 0;
+    }
+    output {
+      color: #923023;
+    }
+  </style>
+  <header>
+    <h1>The post room</h1>
+    <button id="reset">Reset</button>
+  </header>
+  <p>
+    Drag either bird to pick it up. Tap a head to wave. Drag the letter to a
+    bird, then tap the letter to take it back.
+  </p>
+  <canvas
+    width="1640"
+    height="800"
+    aria-label="Two postal birds and a letter"
+  ></canvas>
+  <footer>
+    <output>Ready for delivery.</output><button id="give">Give to Pip</button
+    ><button id="take" disabled>Take back</button>
+  </footer>
+  <script data-demo></script>
+</html>

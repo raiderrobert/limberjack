@@ -33,6 +33,34 @@
         "pattern": "^#[a-fA-F0-9]{6}$"
       }
     },
+    "materials": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-zA-Z][a-zA-Z0-9 _-]{0,47}$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "speckle": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "facet": {
+            "type": "number",
+            "minimum": -1,
+            "maximum": 1
+          },
+          "flat": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    },
     "parts": {
       "type": "object",
       "propertyNames": {
@@ -147,11 +175,107 @@
                   "type": "number",
                   "minimum": 0,
                   "maximum": 1
+                },
+                {
+                  "minItems": 3,
+                  "maxItems": 16,
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "prefixItems": [
+                      {
+                        "type": "number",
+                        "minimum": -1,
+                        "maximum": 1
+                      },
+                      {
+                        "type": "number",
+                        "minimum": -1,
+                        "maximum": 1
+                      }
+                    ],
+                    "items": false,
+                    "minItems": 2,
+                    "maxItems": 2
+                  }
                 }
               ],
               "items": false,
               "minItems": 5,
-              "maxItems": 8
+              "maxItems": 9
+            }
+          },
+          "front": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z][a-zA-Z0-9 _-]{0,47}$"
+                },
+                {
+                  "type": "number",
+                  "minimum": -2000,
+                  "maximum": 2000
+                },
+                {
+                  "type": "number",
+                  "minimum": -2000,
+                  "maximum": 2000
+                },
+                {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 2000
+                },
+                {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 2000
+                },
+                {
+                  "type": "number",
+                  "minimum": -2000,
+                  "maximum": 2000
+                },
+                {
+                  "type": "number",
+                  "minimum": -2000,
+                  "maximum": 2000
+                },
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                {
+                  "minItems": 3,
+                  "maxItems": 16,
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "prefixItems": [
+                      {
+                        "type": "number",
+                        "minimum": -1,
+                        "maximum": 1
+                      },
+                      {
+                        "type": "number",
+                        "minimum": -1,
+                        "maximum": 1
+                      }
+                    ],
+                    "items": false,
+                    "minItems": 2,
+                    "maxItems": 2
+                  }
+                }
+              ],
+              "items": false,
+              "minItems": 5,
+              "maxItems": 9
             }
           }
         },
@@ -220,11 +344,34 @@
                 "type": "number",
                 "minimum": 0,
                 "maximum": 1
+              },
+              {
+                "minItems": 3,
+                "maxItems": 16,
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "number",
+                      "minimum": -1,
+                      "maximum": 1
+                    },
+                    {
+                      "type": "number",
+                      "minimum": -1,
+                      "maximum": 1
+                    }
+                  ],
+                  "items": false,
+                  "minItems": 2,
+                  "maxItems": 2
+                }
               }
             ],
             "items": false,
             "minItems": 5,
-            "maxItems": 8
+            "maxItems": 9
           }
         }
       }

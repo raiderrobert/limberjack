@@ -113,11 +113,27 @@ export function paint(d: Design, p: Pose, face: string) {
   for (const [id, b] of Object.entries(d.parts).sort(
     (a, b) => a[1].layer - b[1].layer,
   )) {
-    if ((b.role === "prop" || b.role === "wear") && !p.items.includes(id))
+    if (b.role === "prop" || (b.role === "wear" && !p.items.includes(id)))
       continue;
-    for (const shape of [...b.shapes, ...(d.faces[face]?.[id] ?? [])]) {
-      const [, x, y, , , a = 0] = shape;
-      list.push({ id, shape, t: { ...point(w[id], x, y), a: w[id].a + a } });
+    function add(key: string, shapes: Shape[]) {
+      for (const shape of shapes) {
+        const [, x, y, , , a = 0] = shape;
+        list.push({
+          id: key,
+          shape,
+          t: { ...point(w[key], x, y), a: w[key].a + a },
+        });
+      }
+    }
+    add(id, b.shapes);
+    add(id, d.faces[face]?.[id] ?? []);
+    if (b.role === "hand") {
+      const prop = held(d, p, id);
+      if (prop) {
+        add(prop, d.parts[prop].shapes);
+        add(prop, d.faces[face]?.[prop] ?? []);
+        add(id, b.front ?? []);
+      }
     }
   }
   return list;
@@ -128,6 +144,26 @@ export function inside(s: Shape, x: number, y: number, pad = 0) {
   const q = point({ x: 0, y: 0, a: -a }, x - u, y - v);
   const X = Math.abs(q.x),
     Y = Math.abs(q.y);
+  if (s[8]) {
+    let inPath = false;
+    const poly = s[8];
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [ax, ay] = poly[i],
+        [bx, by] = poly[j];
+      const dx = (bx - ax) * w,
+        dy = (by - ay) * h,
+        px = q.x - ax * w,
+        py = q.y - ay * h;
+      const t = clamp((px * dx + py * dy) / (dx * dx + dy * dy || 1), 0, 1);
+      if (Math.hypot(px - t * dx, py - t * dy) <= pad + 1e-8) return true;
+      if (
+        ay > q.y / h !== by > q.y / h &&
+        q.x / w < ((bx - ax) * (q.y / h - ay)) / (by - ay) + ax
+      )
+        inPath = !inPath;
+    }
+    return inPath;
+  }
   if (r === -1) return Math.hypot(X / (w + pad), Y / (h + pad)) <= 1;
   if (r === -2) return Y <= h + pad && X <= (w * (q.y / h + 1)) / 2 + pad;
   return Math.hypot(Math.max(0, X - w + r), Math.max(0, Y - h + r)) <= r + pad;
