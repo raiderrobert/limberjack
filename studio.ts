@@ -1,0 +1,304 @@
+import { validate, type Design, type Pose } from "./check.ts";
+import { hit, reach, clamp, mix, move } from "./rig.ts";
+import { mount } from "./webgl.ts";
+declare const initial: Design;
+const el = (k: string) => document.getElementById(k)!;
+const canvas = el("stage") as HTMLCanvasElement,
+  stage = mount(canvas);
+const thumb = document.createElement("canvas");
+thumb.width = thumb.height = 180;
+const small = mount(thumb),
+  keys = Object.keys;
+let d = validate(initial),
+  name = keys(d.poses)[0],
+  face = d.poses[name].face ?? keys(d.faces)[0],
+  p = d.poses[name],
+  frame = 0;
+const history: { d: Design; name: string; face: string; p: Pose }[] = [];
+function message(t: string) {
+  el("status").textContent = t;
+}
+function stop() {
+  drag = undefined;
+  if (frame) name = "";
+  cancelAnimationFrame(frame);
+  frame = 0;
+}
+function remember() {
+  stop();
+  history.push(structuredClone({ d, name, face, p }));
+  if (history.length > 60) history.shift();
+  (el("undo") as HTMLButtonElement).disabled = false;
+}
+function draw() {
+  stage.draw(d, p, face);
+}
+function group(
+  id: string,
+  items: string[],
+  fn: (k: string) => void,
+  current?: string,
+) {
+  el(id).replaceChildren(
+    ...items.map((k) => {
+      const b = document.createElement("button");
+      b.textContent = k;
+      b.onclick = () => fn(k);
+      if (current !== undefined)
+        b.setAttribute("aria-pressed", String(current === k));
+      if (id === "poses") {
+        const c = thumb.cloneNode() as HTMLCanvasElement;
+        small.draw(d, d.poses[k], d.poses[k].face ?? face);
+        c.getContext("2d")!.drawImage(thumb, 0, 0);
+        b.prepend(c);
+      }
+      return b;
+    }),
+  );
+}
+function gallery() {
+  group("poses", keys(d.poses), choose, name);
+}
+function refresh() {
+  el("name").textContent = d.name;
+  (el("undo") as HTMLButtonElement).disabled = !history.length;
+  group(
+    "faces",
+    keys(d.faces),
+    (k) => {
+      remember();
+      face = k;
+      refresh();
+    },
+    face,
+  );
+  group("moves", keys(d.moves), play);
+  group(
+    "sides",
+    d.sides,
+    (side) => {
+      remember();
+      p = { ...p, side: side as Pose["side"] };
+      refresh();
+    },
+    p.side,
+  );
+  el("colors").replaceChildren(
+    ...keys(d.colors).map((k) => {
+      const l = document.createElement("label"),
+        i = document.createElement("input");
+      i.type = "color";
+      i.value = d.colors[k];
+      let editing = false;
+      i.oninput = () => {
+        if (!editing) remember();
+        editing = true;
+        d.colors[k] = i.value;
+        draw();
+        gallery();
+        message(k + " · " + i.value);
+      };
+      i.onchange = () => (editing = false);
+      l.append(i, k);
+      return l;
+    }),
+  );
+  gallery();
+  draw();
+  message((name || "Unsaved pose") + " / " + face);
+}
+function run(duration: number, sample: (ms: number) => Pose, title: string) {
+  const start = performance.now();
+  function tick(t: number) {
+    const ms = Math.max(0, t - start);
+    p = sample(ms);
+    draw();
+    if (ms < duration) frame = requestAnimationFrame(tick);
+    else {
+      frame = 0;
+      refresh();
+      message(title + " / " + face);
+    }
+  }
+  tick(start);
+}
+function choose(k: string) {
+  remember();
+  const start = p;
+  name = k;
+  face = d.poses[k].face ?? face;
+  const duration = matchMedia("(prefers-reduced-motion: reduce)").matches
+    ? 0
+    : 360;
+  run(
+    duration,
+    (ms) => (duration ? mix(d, start, d.poses[k], ms / duration) : d.poses[k]),
+    k,
+  );
+}
+function play(k: string) {
+  remember();
+  const start = { ...p, face },
+    steps = d.moves[k];
+  name = steps.at(-1)![0];
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const key = steps.find(([id]) => id !== steps.at(-1)![0])?.[0] ?? name;
+    name = key;
+    p = d.poses[key];
+    face = p.face ?? face;
+    refresh();
+    message(k + " · still / " + face);
+    return;
+  }
+  message("Playing " + k);
+  run(
+    steps.reduce((n, s) => n + s[1], 0),
+    (ms) => {
+      const sample = move(d, start, k, ms);
+      face = sample.face ?? start.face;
+      return sample;
+    },
+    k,
+  );
+}
+let drag: { id: string; x: number; start: Pose; pointer: number } | undefined;
+function coords(e: PointerEvent) {
+  const r = canvas.getBoundingClientRect();
+  return {
+    x: ((e.clientX - r.left) / r.width - 0.5) * d.span,
+    y: ((e.clientY - r.top) / r.height - 0.5) * d.span,
+  };
+}
+canvas.onpointerdown = (e) => {
+  if (drag) return;
+  const { x, y } = coords(e);
+  let id = hit(d, p, face, x, y);
+  while (id && !["body", "head", "hand"].includes(d.parts[id].role))
+    id = d.parts[id].parent;
+  if (!id) return;
+  remember();
+  name = "";
+  gallery();
+  message("Editing " + id);
+  drag = { id, x, start: p, pointer: e.pointerId };
+  canvas.setPointerCapture(e.pointerId);
+};
+canvas.onpointermove = (e) => {
+  if (!drag || drag.pointer !== e.pointerId) return;
+  const { x, y } = coords(e),
+    { id, start } = drag,
+    b = d.parts[id];
+  p =
+    b.role === "hand"
+      ? reach(d, p, id, x, y)
+      : {
+          ...start,
+          angles: {
+            ...start.angles,
+            [id]: clamp(
+              (start.angles[id] ?? 0) +
+                (x - drag.x) * (p.side === "left" ? -1 : 1),
+              ...b.limits,
+            ),
+          },
+        };
+  message("Editing " + id);
+  draw();
+};
+canvas.onlostpointercapture = () => (drag = undefined);
+el("undo").onclick = () => {
+  if (history.length > 0) {
+    stop();
+    ({ d, p, name, face } = history.pop()!);
+    refresh();
+    message("Undid change");
+  }
+};
+el("save").onclick = () => {
+  const k = prompt("New pose name")?.trim();
+  if (!k) return;
+  if (Object.hasOwn(d.poses, k)) {
+    message("Choose a new name.");
+    return;
+  }
+  try {
+    const next = validate({ ...d, poses: { ...d.poses, [k]: { ...p, face } } });
+    remember();
+    d = next;
+    name = k;
+    refresh();
+  } catch (e) {
+    message(String(e));
+  }
+};
+el("theme").onclick = () =>
+  (el("theme").textContent = document.body.classList.toggle("dark")
+    ? "Light paper"
+    : "Dark paper");
+el("keys").onclick = () => (el("help") as HTMLDialogElement).showModal();
+const file = el("file") as HTMLInputElement;
+el("open").onclick = () => file.click();
+file.onchange = async () => {
+  try {
+    const next = validate(JSON.parse(await file.files![0].text()));
+    remember();
+    d = next;
+    name = keys(d.poses)[0];
+    p = d.poses[name];
+    face = p.face ?? keys(d.faces)[0];
+    refresh();
+  } catch (e) {
+    message(String(e));
+  } finally {
+    file.value = "";
+  }
+};
+el("export").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(
+    new Blob([JSON.stringify(d, null, 2)], { type: "application/json" }),
+  );
+  a.download = d.name + ".json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+  message("Exported " + a.download);
+};
+document.onkeydown = (e) => {
+  if (
+    e.ctrlKey ||
+    e.metaKey ||
+    e.altKey ||
+    (el("help") as HTMLDialogElement).open
+  )
+    return;
+  const k = e.key.toLowerCase(),
+    id: Record<string, string> = {
+      s: "save",
+      z: "undo",
+      o: "open",
+      e: "export",
+      d: "theme",
+      "?": "keys",
+    };
+  function next(list: string[], current: string, step = 1) {
+    return list[(list.indexOf(current) + step + list.length) % list.length];
+  }
+  if (id[k]) el(id[k]).click();
+  else if (k === "arrowright" || k === "arrowleft")
+    choose(next(keys(d.poses), name, k === "arrowleft" ? -1 : 1));
+  else if (k === "f" || k === "r") {
+    const group = el(k === "f" ? "faces" : "sides"),
+      all = [...group.querySelectorAll("button")];
+    all[
+      (all.findIndex((b) => b.ariaPressed === "true") + 1) % all.length
+    ]?.click();
+  } else if (k === "c") {
+    const all = [...el("colors").querySelectorAll("input")];
+    all[
+      (all.indexOf(document.activeElement as HTMLInputElement) + 1) % all.length
+    ].focus();
+  } else if (keys(d.moves)[Number(k) - 1]) play(keys(d.moves)[Number(k) - 1]);
+  else return;
+  e.preventDefault();
+};
+refresh();

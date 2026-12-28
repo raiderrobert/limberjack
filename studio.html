@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Limberjack · Posing room</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f8f5ea;
+      color: #242624;
+      font:
+        15px "Avenir Next",
+        Verdana,
+        sans-serif;
+      --ink: #242624;
+      --line: #cdcbbb;
+      --paper: #f8f5ea;
+      --accent: #b43921;
+    }
+    body.dark {
+      background: #212437;
+      color: #fff;
+      --ink: #fff;
+      --line: #505268;
+      --paper: #212437;
+      --accent: #ffac88;
+    }
+    header,
+    footer,
+    section,
+    .row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    header,
+    footer {
+      padding: 16px 4%;
+      border-bottom: 1px solid var(--line);
+    }
+    strong {
+      font: bold italic 26px Georgia;
+      margin-right: auto;
+    }
+    main {
+      display: grid;
+      grid-template-columns: minmax(180px, 1fr) minmax(320px, 3fr) minmax(
+          216px,
+          1.25fr
+        );
+      padding: 24px 4%;
+      gap: 24px;
+      max-width: 1600px;
+      margin: auto;
+    }
+    aside {
+      border-top: 2px solid;
+    }
+    h1 {
+      font: 42px Georgia;
+      margin: 8px 0;
+    }
+    h2 {
+      font:
+        bold 13px "Avenir Next",
+        Verdana;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      margin: 24px 0 12px;
+    }
+    button,
+    input,
+    select {
+      color: inherit;
+      background: transparent;
+      font: inherit;
+      padding: 7px 12px;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    button:hover,
+    select:hover {
+      border-color: var(--accent);
+    }
+    button[aria-pressed="true"],
+    .primary {
+      color: var(--paper);
+      background: var(--ink);
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    #poses {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+      gap: 6px;
+      max-height: 72vh;
+      overflow: auto;
+      padding: 3px;
+    }
+    #poses button {
+      padding: 4px;
+      font-size: 13px;
+      overflow-wrap: anywhere;
+    }
+    #poses canvas {
+      display: block;
+      width: 100%;
+      max-width: 110px;
+      margin: auto;
+    }
+    #poses [aria-pressed="true"] {
+      color: var(--accent);
+      background: none;
+      box-shadow: inset 0 0 0 1px;
+      border-color: currentColor;
+    }
+    article {
+      text-align: center;
+    }
+    #stage {
+      width: 100%;
+      max-width: 66vh;
+      touch-action: none;
+      cursor: grab;
+    }
+    #stage:active {
+      cursor: grabbing;
+    }
+    #colors {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 14px;
+    }
+    input[type="color"] {
+      border: 0;
+      padding: 0;
+      width: 28px;
+      height: 30px;
+    }
+    #status {
+      color: var(--accent);
+      min-height: 24px;
+    }
+    footer {
+      border-top: 1px solid var(--line);
+      border-bottom: none;
+    }
+    dialog {
+      color: inherit;
+      background: var(--paper);
+      max-width: 94vw;
+      line-height: 2;
+    }
+    select {
+      background: var(--paper);
+    }
+    @media (max-width: 840px) {
+      main {
+        grid-template-columns: 1fr;
+      }
+      article {
+        grid-row: 1;
+      }
+      #poses {
+        max-height: 240px;
+      }
+      #stage {
+        max-width: 45vh;
+      }
+    }
+  </style>
+  <header>
+    <strong>Limberjack</strong><button id="open">Open JSON</button
+    ><input id="file" type="file" accept=".json" hidden /><button id="undo">
+      Undo</button
+    ><button id="theme">Dark paper</button><button id="keys">Shortcuts</button
+    ><button id="export" class="primary">Export JSON</button>
+  </header>
+  <main>
+    <aside>
+      <h2>Poses</h2>
+      <div id="poses"></div>
+    </aside>
+    <article>
+      <h1 id="name"></h1>
+      <div id="status" role="status"></div>
+      <canvas
+        id="stage"
+        width="1100"
+        height="1100"
+        aria-label="Drag a hand to reach or drag the head or body to tilt"
+      ></canvas>
+      <p>Drag a hand to reach. Drag the head or body sideways to tilt.</p>
+    </article>
+    <aside>
+      <h2>Face</h2>
+      <section id="faces"></section>
+      <h2>Move</h2>
+      <section id="moves"></section>
+      <h2>Direction</h2>
+      <section id="sides"></section>
+      <h2>Palette</h2>
+      <section id="colors"></section>
+      <h2>Keep this pose</h2>
+      <button id="save">Save as…</button>
+    </aside>
+  </main>
+  <footer>
+    Use Save as to keep a pose, face or direction. Export JSON saves the named
+    poses and palette.
+  </footer>
+  <dialog id="help">
+    <h1>Shortcuts</h1>
+    ← / → &nbsp; Previous / next pose<br />F &nbsp; Next face · R &nbsp; Reverse
+    direction<br />1–9 &nbsp; Play a move in order<br />D &nbsp; Paper · C
+    &nbsp; Cycle palette focus<br />S &nbsp; Save pose · Z &nbsp; Undo<br />O
+    &nbsp; Open · E &nbsp; Export<br />? &nbsp; Shortcuts · Esc &nbsp; Close
+    <form method="dialog"><button>Close</button></form>
+  </dialog>
+  <script data-app></script>
+</html>

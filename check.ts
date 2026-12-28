@@ -1,0 +1,188 @@
+import { z } from "zod";
+import { world, inside, point, rad } from "./rig.ts";
+const key = z
+  .string()
+  .regex(/^[a-zA-Z][a-zA-Z0-9 _-]{0,47}$/)
+  .refine((k) => !(k in Object.prototype));
+const n = z.number().min(-2000).max(2000),
+  pair = z.tuple([n, n]);
+const size = z.number().positive().max(2000);
+const shape = z.tuple([
+  key,
+  n,
+  n,
+  size,
+  size,
+  n.optional(),
+  n.optional(),
+  z.number().min(0).max(1).optional(),
+]);
+const part = z.strictObject({
+  role: z.enum(["body", "head", "hand", "prop", "wear", "joint"]),
+  parent: key.optional(),
+  at: pair,
+  limits: pair,
+  layer: n,
+  length: size.optional(),
+  shapes: z.array(shape).min(1),
+});
+const side = z.enum(["left", "right"]);
+export const schema = z.strictObject({
+  name: key,
+  span: size,
+  sides: z.array(side).min(1),
+  colors: z.record(key, z.string().regex(/^#[a-fA-F0-9]{6}$/)),
+  parts: z.record(key, part),
+  faces: z.record(key, z.record(key, z.array(shape))),
+  poses: z.record(
+    key,
+    z.strictObject({
+      angles: z.record(key, n),
+      items: z.array(key),
+      side,
+      face: key.optional(),
+    }),
+  ),
+  moves: z.record(
+    key,
+    z.array(z.tuple([key, z.number().min(1).max(60000)])).min(1),
+  ),
+});
+export type Design = z.infer<typeof schema>;
+export type Shape = z.infer<typeof shape>;
+export type Pose = Design["poses"][string];
+function need(ok: unknown, path: string) {
+  if (!ok) throw Error(path);
+}
+function connected(shapes: Shape[]) {
+  const boxes = shapes
+    .filter((s) => s[7] !== 0)
+    .map(([, x, y, w, h, a = 0]) => {
+      const c = Math.abs(Math.cos(a * rad)),
+        s = Math.abs(Math.sin(a * rad));
+      return { x, y, u: w * c + h * s, v: w * s + h * c };
+    });
+  const linked = new Set([boxes[0]]);
+  for (const b of linked)
+    for (const t of boxes) {
+      if (
+        Math.abs(t.x - b.x) <= t.u + b.u + 3 &&
+        Math.abs(t.y - b.y) <= t.v + b.v + 3
+      )
+        linked.add(t);
+    }
+  return linked.size === boxes.length;
+}
+export function check(d: Design, p: Pose, label: string) {
+  const at = "poses." + label;
+  if (p.face) need(Object.hasOwn(d.faces, p.face), at + ".face");
+  need(d.sides.includes(p.side), at + ".side");
+  for (const [k, a] of Object.entries(p.angles)) {
+    const part = d.parts[k];
+    need(
+      part && part.limits[0] <= a && a <= part.limits[1],
+      at + ".angles." + k + " missing or outside limits",
+    );
+  }
+  const w = world(d, p),
+    hands = new Set();
+  for (const id of p.items) {
+    const b = d.parts[id];
+    need(b && ["wear", "prop"].includes(b.role), at + ".items." + id);
+    if (b.role === "prop") {
+      const h = b.parent!;
+      need(
+        d.parts[h]?.role === "hand" &&
+          !hands.has(h) &&
+          Math.hypot(w[h].x - w[id].x, w[h].y - w[id].y) < 0.001 &&
+          b.shapes.some((s) => inside(s, 0, 0)),
+        at + ".items." + id + " not in hand",
+      );
+      hands.add(h);
+    }
+  }
+  for (const [k, b] of Object.entries(d.parts)) {
+    if (["wear", "prop"].includes(b.role) && !p.items.includes(k)) continue;
+    need(
+      b.shapes.some((s) => s[7] !== 0),
+      at + ".parts." + k + " invisible",
+    );
+    need(connected(b.shapes), at + ".parts." + k + " disconnected shapes");
+    need(
+      b.shapes.some((s) => {
+        const { x, y } = point(w[k], s[1], s[2]);
+        return s[7] !== 0 && Math.max(Math.abs(x), Math.abs(y)) < d.span / 2;
+      }),
+      at + ".parts." + k + " outside frame",
+    );
+    if (!b.parent) continue;
+    const t = w[b.parent],
+      q = point(t, ...b.at);
+    need(
+      Math.hypot(q.x - w[k].x, q.y - w[k].y) < 0.001 &&
+        b.shapes.some((s) => inside(s, 0, 0, 1)) &&
+        d.parts[b.parent].shapes.some((s) => inside(s, ...b.at, 1)),
+      at + ".parts." + k + " detached",
+    );
+  }
+}
+export function validate(input: unknown) {
+  const parsed = schema.safeParse(input);
+  if (!parsed.success)
+    throw Error(
+      parsed.error.issues
+        .map((i) => i.path.join(".") + ": " + i.message)
+        .join("; "),
+    );
+  const d = parsed.data;
+  for (const key of ["poses", "faces", "parts", "colors"] as const)
+    need(Object.keys(d[key]).length, key + " is empty");
+  const seen = new Set<string>();
+  function shapes(a: Shape[], path: string) {
+    a.forEach(([c, , , w, h, , r = -1], i) => {
+      need(Object.hasOwn(d.colors, c), path + "." + i + ".color " + c);
+      need(
+        r === -1 || r === -2 || (r >= 0 && r <= Math.min(w, h)),
+        path + "." + i + ".radius",
+      );
+    });
+  }
+  for (const [k, b] of Object.entries(d.parts)) {
+    const path = "parts." + k;
+    need(
+      b.role === "body" ? !b.parent && !seen.size : seen.has(b.parent!),
+      path + ".parent " + b.parent,
+    );
+    need(b.limits[0] <= 0 && b.limits[1] >= 0, path + ".limits");
+    if (b.parent)
+      need(
+        !["wear", "prop"].includes(d.parts[b.parent].role),
+        path + ".parent",
+      );
+    if (b.role === "hand") {
+      const lower = d.parts[b.parent!],
+        upper = d.parts[lower.parent!];
+      need(
+        upper?.length &&
+          lower.length &&
+          lower.at[0] === upper.length &&
+          !lower.at[1] &&
+          b.at[0] === lower.length &&
+          !b.at[1],
+        path + ".parent invalid reach chain",
+      );
+    }
+    shapes(b.shapes, path + ".shapes");
+    seen.add(k);
+  }
+  for (const [face, map] of Object.entries(d.faces))
+    for (const [k, a] of Object.entries(map)) {
+      need(seen.has(k), "faces." + face + "." + k);
+      shapes(a, "faces." + face + "." + k);
+    }
+  for (const [k, p] of Object.entries(d.poses)) check(d, p, k);
+  for (const [m, steps] of Object.entries(d.moves))
+    for (const [k] of steps)
+      need(Object.hasOwn(d.poses, k), "moves." + m + "." + k);
+  return d;
+}
