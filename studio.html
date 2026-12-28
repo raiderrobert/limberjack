@@ -101,14 +101,31 @@
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
       gap: 6px;
-      max-height: 72vh;
-      overflow: auto;
+      align-content: start;
       padding: 3px;
     }
     #poses button {
+      min-width: 0;
+      white-space: normal;
+      height: auto;
       padding: 4px;
       font-size: 13px;
       overflow-wrap: anywhere;
+    }
+    #proportions {
+      display: grid;
+      gap: 8px;
+    }
+    #proportions select {
+      width: 100%;
+      min-width: 0;
+    }
+    input[type="range"] {
+      flex: 1;
+      min-width: 0;
+      width: 60px;
+      padding: 0;
+      accent-color: var(--accent);
     }
     #poses canvas {
       display: block;
@@ -123,6 +140,9 @@
       border-color: currentColor;
     }
     article {
+      position: sticky;
+      top: 16px;
+      align-self: start;
       text-align: center;
     }
     #stage {
@@ -173,10 +193,11 @@
         grid-template-columns: 1fr;
       }
       article {
+        position: static;
         grid-row: 1;
       }
       #poses {
-        max-height: 240px;
+        grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
       }
       #stage {
         max-width: 45vh;
@@ -213,6 +234,27 @@
       <section id="moves"></section>
       <h2>Direction</h2>
       <section id="sides"></section>
+      <h2>Proportions</h2>
+      <div id="proportions">
+        <select id="part" aria-label="Part"></select>
+        <select id="shape" aria-label="Shape"></select>
+        <label
+          >Width<input
+            type="range"
+            id="width"
+            min="65"
+            max="145"
+            value="100" /><output id="widthValue"></output
+        ></label>
+        <label
+          >Height<input
+            type="range"
+            id="height"
+            min="65"
+            max="145"
+            value="100" /><output id="heightValue"></output
+        ></label>
+      </div>
       <h2>Palette</h2>
       <section id="colors"></section>
       <h2>Keep this pose</h2>
@@ -221,14 +263,15 @@
   </main>
   <footer>
     Use Save as to keep a pose, face or direction. Export JSON saves the named
-    poses and palette.
+    poses, proportions and palette.
   </footer>
   <dialog id="help">
     <h1>Shortcuts</h1>
     ← / → &nbsp; Previous / next pose<br />F &nbsp; Next face · R &nbsp; Reverse
     direction<br />1–9 &nbsp; Play a move in order<br />D &nbsp; Paper · C
-    &nbsp; Cycle palette focus<br />S &nbsp; Save pose · Z &nbsp; Undo<br />O
-    &nbsp; Open · E &nbsp; Export<br />? &nbsp; Shortcuts · Esc &nbsp; Close
+    &nbsp; Cycle palette focus · P &nbsp; Edit proportions<br />S &nbsp; Save
+    pose · Z &nbsp; Undo<br />O &nbsp; Open · E &nbsp; Export<br />? &nbsp;
+    Shortcuts · Esc &nbsp; Close
     <form method="dialog"><button>Close</button></form>
   </dialog>
   <script data-app></script>

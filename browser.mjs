@@ -115,6 +115,42 @@ try {
     await page.mouse.up();
     assert.equal(await status(), "Undid change");
   }
+  const thumbs = () =>
+    page
+      .locator("#poses canvas")
+      .evaluateAll((nodes) => nodes.map((c) => c.toDataURL()));
+  const initialThumbs = await thumbs();
+  await page.selectOption("#part", "head");
+  await page.focus("#width");
+  await page.keyboard.press("ArrowRight");
+  const scaled = await thumbs();
+  assert.ok(scaled.every((s, i) => s !== initialThumbs[i]));
+  await click("#undo");
+  assert.deepEqual(await thumbs(), initialThumbs);
+  await page.selectOption("#part", "head");
+  await page.selectOption("#shape", "0");
+  await changed(async () => {
+    await page.focus("#height");
+    await page.keyboard.press("ArrowRight");
+  });
+  await click("#undo");
+  await page.selectOption("#part", "arm");
+  await changed(async () => {
+    await page.focus("#width");
+    await page.keyboard.press("ArrowRight");
+  });
+  await click("#undo");
+  assert.ok(
+    await page
+      .locator("#poses button")
+      .evaluateAll((nodes) =>
+        nodes.every(
+          (b) =>
+            b.scrollWidth <= b.clientWidth + 1 &&
+            b.scrollHeight <= b.clientHeight + 1,
+        ),
+      ),
+  );
   await click("#theme");
   assert.equal(await page.locator("body").getAttribute("class"), "dark");
   await page.keyboard.press("d");
@@ -193,6 +229,62 @@ try {
   await page.evaluate(async (source) => {
     window.L = await import("data:text/javascript;base64," + source);
   }, read("dist/runtime.js").toString("base64"));
+  const mirrored = await page.evaluate(() => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 200;
+    const renderer = L.mount(c);
+    const gl = c.getContext("webgl2");
+    const probe = document.createElement("canvas");
+    probe.width = probe.height = 200;
+    const g = probe.getContext("2d");
+    const d = {
+      span: 200,
+      colors: { coat: "#888888" },
+      materials: { coat: { facet: 0.4, flat: 1 } },
+      faces: { neutral: {} },
+      parts: {
+        body: {
+          at: [0, 0],
+          layer: 0,
+          role: "body",
+          limits: [0, 0],
+          shapes: [
+            [
+              "coat",
+              0,
+              0,
+              80,
+              80,
+              0,
+              -1,
+              1,
+              [
+                [-1, -1],
+                [1, -1],
+                [1, 0.5],
+                [-1, 1],
+              ],
+            ],
+          ],
+        },
+      },
+    };
+    const values = [];
+    for (const side of ["right", "left"]) {
+      renderer.draw(d, { side, items: [], angles: {} }, "neutral");
+      g.clearRect(0, 0, 200, 200);
+      g.drawImage(c, 0, 0);
+      values.push([
+        g.getImageData(side === "right" ? 102 : 97, 148, 1, 1).data[0],
+        g.getImageData(side === "right" ? 162 : 37, 164, 1, 1).data[3],
+      ]);
+    }
+    renderer.dispose();
+    return values;
+  });
+  assert.equal(mirrored[0][1], 0);
+  assert.deepEqual(mirrored[0], mirrored[1]);
+  assert.ok(mirrored[0][0] > 0 && mirrored[0][0] < 120);
   const result = await page.evaluate(async (d) => {
     const all = Array.from({ length: 3 }, () => {
       const c = document.createElement("canvas");

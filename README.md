@@ -1,26 +1,31 @@
 # Limberjack
 
-Draw a character once, then pose it by moving its joints. Change a color or a shape in one JSON file and every pose uses the new design.
+Draw a character once and pose it by moving its joints. Change the shapes, proportions or colors in one JSON file and every pose uses the new design.
 
 ![Pip, a postal bird, in nine poses](pip.png)
 
-## Try it
+## Try it offline
 
-[Download the posing page](https://raw.githubusercontent.com/raiderrobert/limberjack/main/pose.html) with **Save Link As**. Open the saved HTML file in a browser with WebGL 2. It works offline.
+Download the [posing page](https://github.com/raiderrobert/limberjack/releases/download/v0.1.0/pose.html) or [post room](https://github.com/raiderrobert/limberjack/releases/download/v0.1.0/post.html), then open the file in a WebGL 2 browser. No server needed.
 
-Drag a hand to reach, or drag the head or body sideways to tilt. Pick a face, try a move, or change the palette. **Save as** adds a pose. **Export JSON** saves the design to disk. Press **?** for shortcuts.
+In the editor, drag a hand to reach or drag the head or body sideways to tilt. Choose a whole part or one shape under Proportions. **Save as** adds a pose. **Export JSON** writes the design. Press **?** for shortcuts.
 
-## Build your own
+In the post room, pick up either bird, tap its head, hand it the letter and take it back. The demo uses [Sceneweave](https://github.com/raiderrobert/sceneweave). The editor and character runtime work without it.
 
-Use Node 24 or newer and pnpm.
+## Install from GitHub
+
+Use Node 24 or newer and pnpm. Download the tarball and checksum from [v0.1.0](https://github.com/raiderrobert/limberjack/releases/tag/v0.1.0).
 
 ```sh
-pnpm install
-pnpm exec playwright install chromium --only-shell
-pnpm sheet
-pnpm test
+shasum -a 256 -c SHA256SUMS
+pnpm add ./limberjack-0.1.0.tgz
+pnpm exec limberjack pose
+pnpm dlx playwright@1.66.1 install chromium --only-shell
+pnpm exec limberjack sheet
 ```
 
-Open `dist/sheet.png` to compare every pose and face at 40 and 600 pixels on light and dark backgrounds. [Edit a character](GUIDE.md), then run `pnpm sheet character.json out` to check it and write a new sheet and posing page.
+Open `dist/pose.html` or `dist/sheet.png`. To use your own file, run `pnpm exec limberjack sheet character.json out`. The sheet shows every pose and face at 40 and 600 pixels on light and dark backgrounds.
 
-For a web page, `pnpm build` writes `dist/runtime.js` without the editor. Import `mount`, call `mount(canvas)` once, and call `draw(design, pose, faceName)` on the result when the pose changes.
+[Edit the JSON or connect a scene](GUIDE.md) · [Load a character on demand with Vite](examples/vite/main.ts)
+
+From a checkout, run `pnpm install`, `pnpm exec playwright install chromium --only-shell`, `pnpm build`, then `pnpm test`. Run `pnpm sheet` for the full sheet.

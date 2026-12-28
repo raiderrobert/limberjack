@@ -7,6 +7,7 @@ const key = z
 const n = z.number().min(-2000).max(2000),
   pair = z.tuple([n, n]);
 const size = z.number().positive().max(2000);
+const unit = z.number().min(-1).max(1);
 const shape = z.tuple([
   key,
   n,
@@ -16,6 +17,11 @@ const shape = z.tuple([
   n.optional(),
   n.optional(),
   z.number().min(0).max(1).optional(),
+  z
+    .array(z.tuple([unit, unit]))
+    .min(3)
+    .max(16)
+    .optional(),
 ]);
 const part = z.strictObject({
   role: z.enum(["body", "head", "hand", "prop", "wear", "joint"]),
@@ -25,6 +31,7 @@ const part = z.strictObject({
   layer: n,
   length: size.optional(),
   shapes: z.array(shape).min(1),
+  front: z.array(shape).optional(),
 });
 const side = z.enum(["left", "right"]);
 export const schema = z.strictObject({
@@ -32,6 +39,16 @@ export const schema = z.strictObject({
   span: size,
   sides: z.array(side).min(1),
   colors: z.record(key, z.string().regex(/^#[a-fA-F0-9]{6}$/)),
+  materials: z
+    .record(
+      key,
+      z.strictObject({
+        speckle: unit.nonnegative().optional(),
+        facet: unit.optional(),
+        flat: unit.nonnegative().optional(),
+      }),
+    )
+    .optional(),
   parts: z.record(key, part),
   faces: z.record(key, z.record(key, z.array(shape))),
   poses: z.record(
@@ -137,6 +154,8 @@ export function validate(input: unknown) {
   const d = parsed.data;
   for (const key of ["poses", "faces", "parts", "colors"] as const)
     need(Object.keys(d[key]).length, key + " is empty");
+  for (const k in d.materials)
+    need(Object.hasOwn(d.colors, k), "materials." + k);
   const seen = new Set<string>();
   function shapes(a: Shape[], path: string) {
     a.forEach(([c, , , w, h, , r = -1], i) => {
@@ -173,6 +192,10 @@ export function validate(input: unknown) {
       );
     }
     shapes(b.shapes, path + ".shapes");
+    if (b.front) {
+      need(b.role === "hand", path + ".front");
+      shapes(b.front, path + ".front");
+    }
     seen.add(k);
   }
   for (const [face, map] of Object.entries(d.faces))

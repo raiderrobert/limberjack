@@ -1,5 +1,6 @@
 import { validate, type Design, type Pose } from "./check.ts";
 import { hit, reach, clamp, mix, move } from "./rig.ts";
+import { palette, resize } from "./design.ts";
 import { mount } from "./webgl.ts";
 declare const initial: Design;
 const el = (k: string) => document.getElementById(k)!;
@@ -59,7 +60,61 @@ function group(
 function gallery() {
   group("poses", keys(d.poses), choose, name);
 }
+const part = el("part") as HTMLSelectElement,
+  shape = el("shape") as HTMLSelectElement;
+const width = el("width") as HTMLInputElement,
+  height = el("height") as HTMLInputElement;
+function setup() {
+  const selected = part.value;
+  part.replaceChildren(...keys(d.parts).map((k) => new Option(k, k)));
+  if (Object.hasOwn(d.parts, selected)) part.value = selected;
+  choices();
+}
+function choices() {
+  shape.replaceChildren(
+    new Option("Whole part", "-1"),
+    ...d.parts[part.value].shapes.map(
+      ([color], i) => new Option(i + 1 + " · " + color, String(i)),
+    ),
+  );
+  reset();
+}
+function reset() {
+  width.value = height.value = "100";
+  for (const input of [width, height])
+    el(input.id + "Value").textContent = "100%";
+  const base = d;
+  let editing = false;
+  for (const input of [width, height]) {
+    input.oninput = () => {
+      try {
+        const next = resize(
+          base,
+          part.value,
+          Number(shape.value),
+          Number(width.value) / 100,
+          Number(height.value) / 100,
+        );
+        if (!editing) remember();
+        editing = true;
+        next.colors = { ...d.colors };
+        d = next;
+        el(input.id + "Value").textContent = input.value + "%";
+        draw();
+        gallery();
+        message(part.value + " · " + width.value + "% × " + height.value + "%");
+      } catch (e) {
+        message(String(e));
+        input.value = el(input.id + "Value").textContent!.slice(0, -1);
+      }
+    };
+    input.onchange = () => (editing = false);
+  }
+}
+part.onchange = choices;
+shape.onchange = reset;
 function refresh() {
+  setup();
   el("name").textContent = d.name;
   (el("undo") as HTMLButtonElement).disabled = !history.length;
   group(
@@ -84,7 +139,7 @@ function refresh() {
     p.side,
   );
   el("colors").replaceChildren(
-    ...keys(d.colors).map((k) => {
+    ...palette(d).map((k) => {
       const l = document.createElement("label"),
         i = document.createElement("input");
       i.type = "color";
@@ -271,6 +326,13 @@ document.onkeydown = (e) => {
     (el("help") as HTMLDialogElement).open
   )
     return;
+  if (
+    (e.target instanceof HTMLSelectElement ||
+      (e.target instanceof HTMLInputElement && e.target.type === "range")) &&
+    e.key.startsWith("Arrow")
+  )
+    return;
+  if (e.target instanceof HTMLSelectElement && e.key.length === 1) return;
   const k = e.key.toLowerCase(),
     id: Record<string, string> = {
       s: "save",
@@ -283,7 +345,8 @@ document.onkeydown = (e) => {
   function next(list: string[], current: string, step = 1) {
     return list[(list.indexOf(current) + step + list.length) % list.length];
   }
-  if (id[k]) el(id[k]).click();
+  if (k === "p") part.focus();
+  else if (id[k]) el(id[k]).click();
   else if (k === "arrowright" || k === "arrowleft")
     choose(next(keys(d.poses), name, k === "arrowleft" ? -1 : 1));
   else if (k === "f" || k === "r") {
