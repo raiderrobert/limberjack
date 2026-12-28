@@ -22,6 +22,22 @@ try {
   pnpm("add", "--ignore-scripts", resolve(process.argv[2]));
   cpSync("examples/vite", cwd, { recursive: true });
   writeFileSync(
+    join(cwd, "drawing.ts"),
+    `import {drawing,type Design,type DrawShape} from "limberjack/drawing"
+export function brush(d:Design):DrawShape[]{return drawing(d,d.poses.rest,"joy")}`,
+  );
+  execFileSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      `import {drawing} from "limberjack/drawing"
+  import d from "limberjack/example.json" with {type:"json"}
+  if(!drawing(d,d.poses.delivery,"joy").some(s=>s.line))throw Error("missing stroke")`,
+    ],
+    { cwd },
+  );
+  writeFileSync(
     join(cwd, "tsconfig.json"),
     JSON.stringify({
       compilerOptions: {

@@ -7,5 +7,5 @@
     "outDir": "dist",
     "rootDir": "."
   },
-  "include": ["runtime.ts", "scene.ts"]
+  "include": ["runtime.ts", "scene.ts", "svg.d.ts"]
 }

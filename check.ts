@@ -1,3 +1,4 @@
+import { edges } from "./paths.ts";
 import { z } from "zod";
 import { world, inside, point, rad } from "./rig.ts";
 const key = z
@@ -18,9 +19,15 @@ const shape = z.tuple([
   n.optional(),
   z.number().min(0).max(1).optional(),
   z
-    .array(z.tuple([unit, unit]))
-    .min(3)
-    .max(16)
+    .union([z.array(z.tuple([unit, unit])).min(3), z.string().min(1), z.null()])
+    .optional(),
+  z
+    .strictObject({
+      width: size.optional(),
+      cap: z.enum(["round", "flat"]).optional(),
+      view: z.tuple([size, size]).optional(),
+      gaze: z.tuple([n.nonnegative(), n.nonnegative()]).optional(),
+    })
     .optional(),
 ]);
 const part = z.strictObject({
@@ -32,8 +39,16 @@ const part = z.strictObject({
   length: size.optional(),
   shapes: z.array(shape).min(1),
   front: z.array(shape).optional(),
+  upright: z.boolean().optional(),
 });
 const side = z.enum(["left", "right"]);
+const layers = z.record(key, z.record(key, z.array(shape)));
+const weight = z.record(key, unit.nonnegative());
+const expression = z.strictObject({
+  eyes: weight,
+  mouth: weight,
+  gaze: z.tuple([unit, unit]).optional(),
+});
 export const schema = z.strictObject({
   name: key,
   span: size,
@@ -44,20 +59,32 @@ export const schema = z.strictObject({
       key,
       z.strictObject({
         speckle: unit.nonnegative().optional(),
+        grainSize: unit.positive().optional(),
+        grainReach: unit.positive().optional(),
+        softness: unit.positive().optional(),
         facet: unit.optional(),
         flat: unit.nonnegative().optional(),
       }),
     )
     .optional(),
   parts: z.record(key, part),
-  faces: z.record(key, z.record(key, z.array(shape))),
+  faces: layers,
+  expressions: z
+    .strictObject({
+      eyes: layers,
+      mouth: layers,
+      named: z.record(key, expression),
+    })
+    .optional(),
   poses: z.record(
     key,
     z.strictObject({
       angles: z.record(key, n),
       items: z.array(key),
+      hidden: z.array(key).optional(),
       side,
       face: key.optional(),
+      expression: expression.optional(),
     }),
   ),
   moves: z.record(
@@ -67,6 +94,21 @@ export const schema = z.strictObject({
 });
 export type Design = z.infer<typeof schema>;
 export type Shape = z.infer<typeof shape>;
+export type Expression = z.infer<typeof expression>;
+function validExpression(d: Design, e: Expression, at: string) {
+  for (const k of ["eyes", "mouth"] as const) {
+    const weights = e[k];
+    need(
+      Math.abs(Object.values(weights).reduce((a, b) => a + b, 0) - 1) < 1e-6,
+      at + "." + k + " weights must sum to 1",
+    );
+    for (const name in weights)
+      need(
+        Object.hasOwn(d.expressions?.[k] ?? {}, name),
+        at + "." + k + "." + name,
+      );
+  }
+}
 export type Pose = Design["poses"][string];
 function need(ok: unknown, path: string) {
   if (!ok) throw Error(path);
@@ -92,6 +134,9 @@ function connected(shapes: Shape[]) {
 }
 export function check(d: Design, p: Pose, label: string) {
   const at = "poses." + label;
+  for (const k of p.hidden ?? [])
+    need(Object.hasOwn(d.parts, k), at + ".hidden." + k);
+  if (p.expression) validExpression(d, p.expression, at);
   if (p.face) need(Object.hasOwn(d.faces, p.face), at + ".face");
   need(d.sides.includes(p.side), at + ".side");
   for (const [k, a] of Object.entries(p.angles)) {
@@ -159,6 +204,26 @@ export function validate(input: unknown) {
   const seen = new Set<string>();
   function shapes(a: Shape[], path: string) {
     a.forEach(([c, , , w, h, , r = -1], i) => {
+      const s = a[i],
+        opts = s[9];
+      if (typeof s[8] === "string") {
+        const [w, h] = opts?.view ?? [s[3], s[4]];
+        const margin = (opts?.width ?? 0) / 2;
+        try {
+          for (const [x, y, u, v] of edges(s))
+            need(
+              Math.max(Math.abs(x), Math.abs(u)) + margin <= w + 0.01 &&
+                Math.max(Math.abs(y), Math.abs(v)) + margin <= h + 0.01,
+              "outside half sizes",
+            );
+        } catch (e) {
+          throw Error(path + "." + i + " path: " + e);
+        }
+      } else
+        need(
+          !opts?.width && !opts?.view,
+          path + "." + i + " requires SVG path data",
+        );
       need(Object.hasOwn(d.colors, c), path + "." + i + ".color " + c);
       need(
         r === -1 || r === -2 || (r >= 0 && r <= Math.min(w, h)),
@@ -178,6 +243,7 @@ export function validate(input: unknown) {
         !["wear", "prop"].includes(d.parts[b.parent].role),
         path + ".parent",
       );
+    if (b.upright) need(b.role === "prop", path + ".upright");
     if (b.role === "hand") {
       const lower = d.parts[b.parent!],
         upper = d.parts[lower.parent!];
@@ -197,6 +263,19 @@ export function validate(input: unknown) {
       shapes(b.front, path + ".front");
     }
     seen.add(k);
+  }
+  if (d.expressions) {
+    for (const name in d.faces) {
+      const named = d.expressions.named[name];
+      need(named, "Missing expression for " + name);
+      validExpression(d, named, name);
+    }
+    for (const channel of ["eyes", "mouth"] as const)
+      for (const [name, map] of Object.entries(d.expressions[channel]))
+        for (const [id, a] of Object.entries(map)) {
+          need(seen.has(id), name + "." + id);
+          shapes(a, channel + "." + name + "." + id);
+        }
   }
   for (const [face, map] of Object.entries(d.faces))
     for (const [k, a] of Object.entries(map)) {

@@ -119,10 +119,19 @@ export function actor(
     },
     to(name: string, ticks = 18) {
       if (!Number.isFinite(ticks) || ticks < 0) throw Error("Invalid duration");
-      const target = pose(name);
+      const next = pose(name);
       sample();
+      const target =
+        next.face || next.expression
+          ? next
+          : { ...next, face, expression: current.expression };
       if (ticks) {
-        motion = { start: s.tick, ticks, from: current, to: target };
+        motion = {
+          start: s.tick,
+          ticks,
+          from: { ...current, face },
+          to: target,
+        };
       } else {
         motion = undefined;
         current = target;

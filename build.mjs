@@ -20,14 +20,15 @@ const bundle = async (entry, options = {}) =>
       ...options,
     })
   ).outputFiles[0].text;
-for (const name of ["runtime", "scene"])
+write("dist/svgpath.LICENSE", read("node_modules/svgpath/LICENSE"));
+for (const name of ["runtime", "scene", "drawing"])
   write("dist/" + name + ".js", await bundle(name + ".ts", { format: "esm" }));
 write("dist/render.js", await bundle("runtime.ts", { globalName: "L" }));
 write(
   "dist/cli.js",
   await bundle("cli.mjs", {
     platform: "node",
-    packages: "external",
+    external: ["playwright", "zod"],
     format: "esm",
   }),
 );
@@ -42,6 +43,7 @@ function embed(page, slot, license, initial, js) {
     () =>
       "<template>" +
       read(license, "utf8") +
+      read("dist/svgpath.LICENSE", "utf8") +
       "</template><script>const initial=" +
       initial +
       ";" +

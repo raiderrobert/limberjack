@@ -11,8 +11,10 @@ export function palette(d: Design) {
     count(b.shapes, n);
     count(b.front ?? [], n);
   }
-  for (const f of Object.values(d.faces))
-    for (const shapes of Object.values(f)) count(shapes, 1);
+  for (const layers of [d.faces, d.expressions?.eyes, d.expressions?.mouth])
+    if (layers)
+      for (const f of Object.values(layers))
+        for (const shapes of Object.values(f)) count(shapes, 1);
   return Object.keys(d.colors).sort(
     (a, b) => (weight.get(b) ?? 0) - (weight.get(a) ?? 0),
   );
@@ -31,6 +33,10 @@ export function resize(
       s[1] *= x;
       s[2] *= y;
     }
+    if (typeof s[8] === "string") {
+      s[9] ??= {};
+      s[9].view ??= [s[3], s[4]];
+    }
     const theta = index < 0 ? ((s[5] ?? 0) * Math.PI) / 180 : 0;
     const u = Math.cos(theta),
       v = Math.sin(theta);
@@ -44,7 +50,9 @@ export function resize(
   else {
     b.shapes.forEach(scale);
     b.front?.forEach(scale);
-    for (const face of Object.values(d.faces)) face[id]?.forEach(scale);
+    for (const group of [d.faces, d.expressions?.eyes, d.expressions?.mouth])
+      if (group)
+        for (const face of Object.values(group)) face[id]?.forEach(scale);
     for (const part of Object.values(d.parts))
       if (part.parent === id) {
         part.at[0] *= x;

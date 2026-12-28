@@ -112,6 +112,29 @@
       font-size: 13px;
       overflow-wrap: anywhere;
     }
+    #features label {
+      margin-top: 10px;
+      display: grid;
+      grid-template-columns: 50px 1fr;
+      gap: 0 8px;
+    }
+    #features select {
+      min-width: 0;
+      width: 100%;
+    }
+    #features input {
+      grid-column: 2;
+      width: 100%;
+    }
+    #gaze {
+      display: flex;
+      gap: 4px;
+      margin-top: 8px;
+    }
+    #gaze button {
+      flex: 1;
+      padding: 5px;
+    }
     #proportions {
       display: grid;
       gap: 8px;
@@ -230,6 +253,18 @@
     <aside>
       <h2>Face</h2>
       <section id="faces"></section>
+      <div id="features" hidden>
+        <label
+          >Eyes<select id="eyes" aria-label="Eyes"></select
+          ><input type="range" id="eyesMix" aria-label="Blend eyes" min="0"
+        /></label>
+        <label
+          >Mouth<select id="mouth" aria-label="Mouth"></select
+          ><input type="range" id="mouthMix" aria-label="Blend mouths" min="0"
+        /></label>
+        <h2>Look</h2>
+        <section id="gaze"></section>
+      </div>
       <h2>Move</h2>
       <section id="moves"></section>
       <h2>Direction</h2>
@@ -268,10 +303,13 @@
   <dialog id="help">
     <h1>Shortcuts</h1>
     ← / → &nbsp; Previous / next pose<br />F &nbsp; Next face · R &nbsp; Reverse
-    direction<br />1–9 &nbsp; Play a move in order<br />D &nbsp; Paper · C
-    &nbsp; Cycle palette focus · P &nbsp; Edit proportions<br />S &nbsp; Save
-    pose · Z &nbsp; Undo<br />O &nbsp; Open · E &nbsp; Export<br />? &nbsp;
-    Shortcuts · Esc &nbsp; Close
+    direction<br /><span id="featureKeys"
+      >Y · M &nbsp; Next eyes · mouth<br />J · I · L · K &nbsp; Look left · up ·
+      right · down<br />U &nbsp; Look straight ahead<br /></span
+    >1–9 &nbsp; Play a move in order<br />D &nbsp; Paper · C &nbsp; Cycle
+    palette focus · P &nbsp; Edit proportions<br />S &nbsp; Save pose · Z &nbsp;
+    Undo<br />O &nbsp; Open · E &nbsp; Export<br />? &nbsp; Shortcuts · Esc
+    &nbsp; Close
     <form method="dialog"><button>Close</button></form>
   </dialog>
   <script data-app></script>

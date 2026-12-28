@@ -44,6 +44,22 @@ try {
   };
   await page.waitForSelector("#poses button");
   await page.screenshot({ path: dir + "/studio.png" });
+  if (d.expressions) {
+    for (const key of ["y", "m", "j", "i", "l", "k", "u"])
+      await changed(() => page.keyboard.press(key));
+    for (const k of ["eyes", "mouth"]) {
+      const slider = page.locator("#" + k + "Mix");
+      await changed(() =>
+        slider.evaluate((s) => {
+          s.value = "50";
+          s.dispatchEvent(new Event("input"));
+          s.dispatchEvent(new Event("change"));
+        }),
+      );
+      assert.match(await slider.getAttribute("aria-valuetext"), /50%/);
+    }
+    await click("#faces button:first-child");
+  }
   for (const id of ["poses", "faces", "sides"]) {
     for (const b of await page.locator("#" + id + " button").all()) {
       if ((await b.getAttribute("aria-pressed")) === "true") continue;
@@ -279,12 +295,152 @@ try {
         g.getImageData(side === "right" ? 162 : 37, 164, 1, 1).data[3],
       ]);
     }
+    const shape = d.parts.body.shapes[0];
+    const render = (size, reach, round) => {
+      shape[8] = round
+        ? "M-80 -55 Q-80 -80 -55 -80 H55 Q80 -80 80 -55 V40 L-80 80Z"
+        : [
+            [-1, -1],
+            [1, -1],
+            [1, 0.5],
+            [-1, 1],
+          ];
+      d.materials.coat = {
+        flat: 1,
+        speckle: 1,
+        grainSize: size,
+        grainReach: reach,
+      };
+      renderer.draw(d, { side: "right", items: [], angles: {} }, "neutral");
+      g.clearRect(0, 0, 200, 200);
+      g.drawImage(c, 0, 0);
+      const data = g.getImageData(0, 0, 200, 200).data;
+      let changes = 0,
+        inner = 0;
+      for (let y = 100; y < 138; y++)
+        for (let x = 105; x < 176; x++) {
+          const i = 4 * (200 * y + x);
+          if (data[i] < 95 !== data[i - 4] < 95) changes++;
+          if (x < 150 && data[i] < 95) inner++;
+        }
+      return { corner: data[4 * (24 * 200 + 24) + 3], changes, inner };
+    };
+    const fine = render(0.005, 0.8, 1),
+      coarse = render(0.04, 0.8, 0),
+      rim = render(0.005, 0.12, 1);
+    if (!(
+      fine.corner === 0 &&
+      coarse.corner === 255 &&
+      fine.changes > coarse.changes &&
+      fine.inner > rim.inner
+    ))
+      throw Error(JSON.stringify({ fine, coarse, rim }));
+    for (const r of [-2, 80]) {
+      d.parts.body.shapes = [["coat", 0, 0, 80, 80, 0, r]];
+      const sample = () => {
+        renderer.draw(d, { side: "right", items: [], angles: {} }, "neutral");
+        g.clearRect(0, 0, 200, 200);
+        g.drawImage(c, 0, 0);
+        const bytes = g.getImageData(0, 0, 200, 200).data;
+        let dark = 0;
+        for (let y = 100; y < 170; y++)
+          for (let x = 105; x < 173; x++) {
+            const dist =
+              r === -2
+                ? 40 + (y - 100) * 0.5 - (x - 100)
+                : 80 - Math.hypot(x - 100, y - 100);
+            const i = 4 * (200 * y + x);
+            if (
+              dist > 1 &&
+              dist < 6 &&
+              x < 165 &&
+              y < 165 &&
+              bytes[i + 3] === 255 &&
+              bytes[i] < 95
+            )
+              dark++;
+          }
+        return dark;
+      };
+      d.materials.coat.grainReach = 0.12;
+      if (sample() < 8) throw Error("No grain near edge: " + r);
+    }
+    d.materials.coat = { flat: 1 };
+    d.parts.body.shapes = [
+      ["coat", 0, 0, 10, 60, 0, -1, 1, "M0 0H1V50", { width: 6, cap: "flat" }],
+    ];
+    renderer.draw(d, { side: "right", items: [], angles: {} }, "neutral");
+    g.clearRect(0, 0, 200, 200);
+    g.drawImage(c, 0, 0);
+    if (
+      g.getImageData(99, 125, 1, 1).data[3] < 240 ||
+      g.getImageData(101, 151, 1, 1).data[3] > 10
+    )
+      throw Error("Incorrect flat stroke clipping");
     renderer.dispose();
     return values;
   });
   assert.equal(mirrored[0][1], 0);
   assert.deepEqual(mirrored[0], mirrored[1]);
   assert.ok(mirrored[0][0] > 0 && mirrored[0][0] < 120);
+  const diffs = await page.evaluate(
+    async ({ design, source }) => {
+      const { drawing } = await import("data:text/javascript;base64," + source);
+      const web = document.createElement("canvas"),
+        canvas = document.createElement("canvas"),
+        copy = document.createElement("canvas");
+      const renderer = L.mount(web),
+        g = canvas.getContext("2d"),
+        ctx = copy.getContext("2d");
+      const result = {};
+      for (const size of [35, 600]) {
+        let worst = 0;
+        for (const node of [web, canvas, copy]) node.width = node.height = size;
+        for (const pose of Object.values(design.poses).slice(0, 4))
+          for (const side of ["right", "left"])
+            for (const face of Object.keys(design.faces)) {
+              const p = { ...pose, side };
+              renderer.draw(design, p, face);
+              ctx.clearRect(0, 0, size, size);
+              ctx.drawImage(web, 0, 0);
+              g.clearRect(0, 0, size, size);
+              g.save();
+              g.translate(size / 2, size / 2);
+              g.scale(size / design.span, size / design.span);
+              for (const item of drawing(design, p, face)) {
+                g.save();
+                g.transform(...item.transform);
+                g.globalAlpha = item.opacity;
+                g.fillStyle = g.strokeStyle = design.colors[item.color];
+                const path = new Path2D(item.path);
+                if (item.line) {
+                  g.lineCap = item.line.cap === "flat" ? "butt" : "round";
+                  g.lineJoin = "round";
+                  g.lineWidth = item.line.width;
+                  g.stroke(path);
+                } else g.fill(path, "evenodd");
+                g.restore();
+              }
+              g.restore();
+              const a = ctx.getImageData(0, 0, size, size).data,
+                b = g.getImageData(0, 0, size, size).data;
+              let diff = 0,
+                area = 0;
+              for (let i = 3; i < a.length; i += 4) {
+                diff += Math.abs(a[i] - b[i]);
+                area += Math.max(a[i], b[i]);
+              }
+              worst = Math.max(worst, diff / area);
+            }
+        result[size] = worst;
+      }
+      renderer.dispose();
+      return result;
+    },
+    { design: d, source: read("dist/drawing.js").toString("base64") },
+  );
+  console.log("Worst Canvas 2D vs WebGL alpha error", diffs);
+  assert.ok(diffs[600] < 0.025 && diffs[35] < 0.22);
   const result = await page.evaluate(async (d) => {
     const all = Array.from({ length: 3 }, () => {
       const c = document.createElement("canvas");

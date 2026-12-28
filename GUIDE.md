@@ -21,15 +21,70 @@ Use `character.schema.json` for field types. The build and editor also check rel
 
 - Coordinates start at the center of a square of width `span`. Right and down are positive. Author facing right. Left reflects the whole drawing.
 - A part's `at` is its pivot on the parent. Paint over the pivot on both parts. Higher layers draw later. Limits must include zero.
-- Shapes are [palette key, x, y, half width, half height, optional rotation, optional radius, optional opacity]. Omit radius or use -1 for an ellipse, -2 for an upright triangle or a nonnegative radius for a box. A ninth entry can hold 3–16 [x, y] points in the range −1 to 1 relative to the half sizes. This closed contour replaces the primitive. Supply rotation, radius and opacity before the points. Faces add shapes to named parts.
+- Shapes are [palette key, x, y, half width, half height, optional rotation, optional radius, optional opacity]. Omit radius or use -1 for an ellipse, -2 for an upright triangle or a nonnegative radius for a box. The ninth entry can hold an SVG path string or a closed polygon of three or more [x, y] points normalized to the half sizes. Both override the primitive. Supply rotation, radius and opacity before the path. Faces add shapes to named parts.
 - For a hand, set the upper and lower joints' lengths and place each next pivot at [parent length, 0]. A prop attaches at [0, 0] on the hand. List active props and optional clothing (`wear`) in `items`. Use ordinary joints for permanent clothes. Give a hand optional `front` shapes for fingers. A held prop paints after the palm and before the fingers, regardless of the prop’s layer.
+- Set `"upright": true` on a prop to keep it level. Its angle now means tilt from horizontal, not rotation relative to the hand. The wrist turns within its limits, then the prop turns about the grip. For a deliberate tilt, give the prop limits such as `[-30, 30]` and put `"letter": 15` in the pose’s angles. Facing left mirrors the tilt. The wrist switches to or from this grip as soon as the prop appears or disappears, halfway through a mix. For a seamless handoff, match the empty hand’s angle to the grip at the switch. Omit the flag for tools that turn with the hand.
+- A pose can list part names under `hidden` to skip their artwork and hit areas, for example legs behind a desk. Their pivots and children still work. Visibility switches halfway through a transition, like clothing.
 - Use `held(design, pose, handId)` to find a prop and `hit(design, pose, faceName, x, y)` to find the top painted part in drawing coordinates. The runtime expects validated files. Call draw only when something changes. With reduced motion, draw a single pose instead of scheduling frames.
+
+## Draw curves
+
+```json
+[
+  ["coat", 0, 0, 24, 16, 0, -1, 1, "M-24 0 Q0 -30 24 0 C15 19 -15 19 -24 0Z"],
+  ["ink", 12, 8, 12, 7, 0, -1, 1, "M-9 0 Q0 9 9 0", {"width": 3, "cap": "round"}]
+]
+```
+
+SVG coordinates are local drawing units, with the origin at the shape center. Fit the path, including half the line width, inside the half sizes. Use M, L, H, V, Q, T, C, S, A and Z, absolute or relative. Close every filled subpath with Z. Fills use even-odd winding. For a line, supply one open subpath and a positive width. Joins are round. Caps are `round` (default) or `flat`. The optional `view` pair preserves the original half sizes when the editor stretches a path. WebGL and hit tests flatten curves at runtime; the drawing list preserves the original string. The runtime uses the MIT-licensed svgpath parser and arc converter.
+
+## Draw into your own picture
+
+```ts
+import { drawing, type Design, type Pose } from "limberjack/drawing"
+
+function paintOn(ctx: CanvasRenderingContext2D, d: Design, pose: Pose) {
+  for (const s of drawing(d, pose, "joy")) {
+    ctx.save()
+    ctx.transform(...s.transform)
+    ctx.globalAlpha *= s.opacity
+    ctx.fillStyle = ctx.strokeStyle = d.colors[s.color]
+    const path = new Path2D(s.path)
+    if (s.line) {
+      ctx.lineWidth = s.line.width
+      ctx.lineCap = s.line.cap === "flat" ? "butt" : "round"
+      ctx.lineJoin = "round"
+      ctx.stroke(path)
+    } else ctx.fill(path, "evenodd")
+    ctx.restore()
+  }
+}
+```
+
+Translate to the character center and scale by desired width divided by `d.span` before calling. Draw foreground objects after the loop. The function itself needs no browser, canvas, parser or WebGL. It reads a validated design and never writes to it. Treat the returned data as read-only.
+
+The stable contract across compatible releases is back-to-front order, `id` (part or prop), `path` (local SVG data), optional `line` (otherwise fill), `color` (palette key), `opacity`, `material` (settings or an empty object), and `transform` in Canvas order [a,b,c,d,e,f]. A point maps to [ax+cy+e, bx+dy+f]. The matrix includes facing, rotation, translation and path scaling. Do not mirror a second time. Shape counts, generated path spelling and the renderer’s extra `shape` data are not stable. The example paints flat colors; use `material` for your own brush.
+
+## Combine eyes and mouths
+
+Keep the named `faces` maps for shared details. In `expressions`, give each eye and mouth style its own map of part names to shapes. Each entry of `named` supplies weights for one face. See `example.json`. Weights must be nonnegative and add up to one per channel. Layers crossfade; paths do not have to match. Give a pupil or beak a tenth entry such as `{"gaze":[3,2]}` to allow three units horizontally and two vertically. Use null for the ninth entry on primitives.
+
+```ts
+import { drawing, expression, blend } from "limberjack/drawing"
+
+const bright = expression(d, "bright")
+const smile = expression(d, "joy")
+const mix = blend(bright, { ...bright, mouth: smile.mouth, gaze: [-1, 0] }, 0.6)
+const shapes = drawing(d, pose, mix)
+```
+
+A gaze of [0,0] looks ahead. Values from −1 to 1 move left to right and up to down in the head’s frame, accounting for mirroring. Pass the same expression to draw or hit. A pose’s `expression` overrides a named combination. Passing an expression directly overrides both. In the editor, Y cycles eyes and M cycles mouths. Sliders blend adjacent choices. J/I/L/K look left/up/right/down and U centers. Save as keeps the combination on the pose. The sheet includes all named faces and all eye/mouth combinations on both backgrounds. Large sets continue in sheet-2.png and subsequent files.
 
 ## Edit the design
 
 The two sliders scale the selected shape or part relative to its size when selected. A whole-part edit scales its pivot offsets to children, its face details and its fingers. Scaling a segment’s width changes its reach. Invalid edits leave the last valid design in place. Press P to focus the part menu. Colors are ordered by how often their shapes appear across poses.
 
-Use `materials` to change the shading for a palette key. For example, `"materials": {"coat": {"speckle": 0.4, "flat": 0.8, "facet": 0.05}}`. Speckle and flatness range from 0 to 1. Facet ranges from −1 to 1 and sets the contrast and direction of a diagonal split.
+Use `materials` to change the shading for a palette key. For example, `"materials": {"coat": {"speckle": 0.4, "flat": 0.8, "facet": 0.05}}`. Speckle and flatness range from 0 to 1. Facet ranges from −1 to 1 and sets the contrast and direction of a diagonal split. Set `softness` to blend across that split. For fine grain near the edge try `"grainSize": 0.0025, "grainReach": 0.2` alongside a nonzero `speckle`. Size is a fraction of the canvas width. Reach measures inward from the outline in normalized shape coordinates. These three optional settings take numbers greater than 0 and at most 1. Omit them for the original shading.
 
 ## Connect Sceneweave
 
