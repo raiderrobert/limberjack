@@ -412,12 +412,23 @@ el("export").onclick = () => {
 };
 document.onkeydown = (e) => {
   if (
-    e.ctrlKey ||
-    e.metaKey ||
     e.altKey ||
-    (el("help") as HTMLDialogElement).open
+    (el("help") as HTMLDialogElement).open ||
+    e.target instanceof HTMLTextAreaElement ||
+    (e.target instanceof HTMLElement && e.target.isContentEditable) ||
+    (e.target instanceof HTMLInputElement &&
+      !["color", "range", "file", "button", "checkbox", "radio"].includes(
+        e.target.type,
+      ))
   )
     return;
+  if (e.metaKey || e.ctrlKey) {
+    if (!e.shiftKey && e.metaKey !== e.ctrlKey && e.key.toLowerCase() === "z") {
+      e.preventDefault();
+      el("undo").click();
+    }
+    return;
+  }
   if (
     (e.target instanceof HTMLSelectElement ||
       (e.target instanceof HTMLInputElement && e.target.type === "range")) &&

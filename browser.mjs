@@ -116,14 +116,19 @@ try {
     assert.ok(candidate, "No clickable point found for " + id);
     const x = rect.x + rect.width * (0.5 + candidate.x / d.span),
       y = rect.y + rect.height * (0.5 + candidate.y / d.span);
-    await changed(async () => {
-      await page.mouse.move(x, y);
-      await page.mouse.down();
-      await page.mouse.move(x - 32, y + 19, { steps: 4 });
-      await page.mouse.up();
-    });
-    assert.equal(await status(), "Editing " + id);
-    await click("#undo");
+    const original = await pixels();
+    for (const key of ["Meta+z", "Control+z"]) {
+      await changed(async () => {
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x - 32, y + 19, { steps: 4 });
+        await page.mouse.up();
+      });
+      assert.equal(await status(), "Editing " + id);
+      await page.keyboard.press(key);
+      assert.equal(await status(), "Undid change", key);
+      assert.equal((await pixels()) === original, true, key);
+    }
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.keyboard.press("z");
@@ -131,6 +136,31 @@ try {
     await page.mouse.up();
     assert.equal(await status(), "Undid change");
   }
+  const unhandled = await page.evaluate(() => {
+    const field = document.createElement("input");
+    document.body.append(field);
+    const checks = [];
+    for (const modifier of ["metaKey", "ctrlKey"]) {
+      for (const key of ["s", "r", "c", "z"]) {
+        const target = key === "z" ? field : document.body;
+        target.focus();
+        checks.push(
+          target.dispatchEvent(
+            new KeyboardEvent("keydown", {
+              key,
+              [modifier]: true,
+              bubbles: true,
+              cancelable: true,
+            }),
+          ),
+        );
+      }
+    }
+    field.remove();
+    return checks;
+  });
+  assert.ok(unhandled.every(Boolean));
+  assert.equal(await status(), "Undid change");
   const thumbs = () =>
     page
       .locator("#poses canvas")
