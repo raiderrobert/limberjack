@@ -1,11 +1,15 @@
 {
   "name": "limberjack",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Pose a character, draw it in WebGL and check every pose from one JSON design.",
   "exports": {
     ".": {
       "types": "./dist/runtime.d.ts",
       "import": "./dist/runtime.js"
+    },
+    "./drawing": {
+      "types": "./dist/drawing.d.ts",
+      "import": "./dist/drawing.js"
     },
     "./scene": {
       "types": "./dist/scene.d.ts",
@@ -22,6 +26,8 @@
     "dist/*.d.ts",
     "dist/runtime.js",
     "dist/scene.js",
+    "dist/drawing.js",
+    "dist/svgpath.LICENSE",
     "dist/cli.js",
     "dist/render.js",
     "dist/template.html",
@@ -44,6 +50,7 @@
     "esbuild": "^0.28.2",
     "prettier": "^3.10.3",
     "sceneweave": "https://github.com/raiderrobert/sceneweave/releases/download/v0.6.0/sceneweave-0.6.0.tgz",
+    "svgpath": "2.8.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"

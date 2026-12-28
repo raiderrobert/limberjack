@@ -27,6 +27,9 @@ importers:
       sceneweave:
         specifier: https://github.com/raiderrobert/sceneweave/releases/download/v0.6.0/sceneweave-0.6.0.tgz
         version: https://github.com/raiderrobert/sceneweave/releases/download/v0.6.0/sceneweave-0.6.0.tgz
+      svgpath:
+        specifier: 2.8.0
+        version: 2.8.0
       typescript:
         specifier: ^7.1.2
         version: 7.1.2
@@ -642,6 +645,9 @@ packages:
   std-env@4.3.0:
     resolution: {integrity: sha512-OtU/EgQ1kIm5KwqQpBC6ZEMXrZRui11w8zgfTWp8cdO9B8OaPsbA8bTHO2P+HNo1VlUTGMVBwPhydu6poeXiag==}
 
+  svgpath@2.8.0:
+    resolution: {integrity: sha512-4fevumFPWW0bcJK9oRbloLpBKoP3CFcv98lQYXAKPJQJdUQx6RBqIPBrfxlFkT2/tY9sXZ5fR4UdsT2ACBdxWA==}
+
   tinybench@6.2.6:
     resolution: {integrity: sha512-0VTuwLCnhglnPcrN1N4QAE2OIjYP25YJy6/o5YEYG6I9vrJ+z60WX4tLgozOyxo4M5P0XwLO/SnwPfH+mlR/Yg==}
     engines: {node: '>=20.0.0'}
@@ -1143,6 +1149,8 @@ snapshots:
   source-map-js@1.3.0: {}
 
   std-env@4.3.0: {}
+
+  svgpath@2.8.0: {}
 
   tinybench@6.2.6: {}
 

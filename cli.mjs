@@ -38,20 +38,56 @@ if (command === "sheet") {
     await page.addScriptTag({
       content: asset("render.js"),
     });
-    for (const mode of ["sheet", "blind", "first"]) {
+    const faces = Object.keys(d.faces);
+    const variants = faces.map((face) => ({ face }));
+    if (d.expressions) {
+      for (const eye of Object.keys(d.expressions.eyes))
+        for (const mouth of Object.keys(d.expressions.mouth)) {
+          if (
+            faces.some((name) => {
+              const v = d.expressions.named[name];
+              return (
+                v.eyes[eye] === 1 &&
+                v.mouth[mouth] === 1 &&
+                !v.gaze?.some(Boolean)
+              );
+            })
+          )
+            continue;
+          variants.push({
+            face: eye + " / " + mouth,
+            expression: { eyes: { [eye]: 1 }, mouth: { [mouth]: 1 } },
+          });
+        }
+    }
+    const modes = [];
+    const poses = Object.keys(d.poses);
+    const pageRows = Math.min(32, poses.length);
+    const pageCols = Math.max(1, Math.min(13, Math.floor(136 / pageRows)));
+    for (let row = 0; row < poses.length; row += pageRows)
+      for (let col = 0; col < variants.length; col += pageCols) {
+        modes.push({
+          mode: "sheet",
+          file: modes.length ? "sheet-" + (modes.length + 1) : "sheet",
+          variants: variants.slice(col, col + pageCols),
+          poses: poses.slice(row, row + pageRows),
+        });
+      }
+    for (const mode of ["blind", "first"])
+      modes.push({ mode, file: mode, poses });
+    for (const entry of modes) {
       const url = await page.evaluate(
-        ({ d, mode }) => {
+        ({ d, mode, variants, poses }) => {
           const c = document.createElement("canvas"),
             g = c.getContext("2d"),
             sprite = document.createElement("canvas"),
             render = L.mount(sprite);
-          const poses = Object.keys(d.poses),
-            faces = Object.keys(d.faces),
+          const faces = Object.keys(d.faces),
             named = mode === "sheet";
           const entries = poses.flatMap((name, i) =>
             named
-              ? faces.flatMap((face) =>
-                  [false, true].map((dark) => ({ name, face, dark })),
+              ? variants.flatMap((variant) =>
+                  [false, true].map((dark) => ({ name, ...variant, dark })),
                 )
               : [
                   {
@@ -70,14 +106,14 @@ if (command === "sheet") {
               mode === "first"
                 ? 1
                 : named
-                  ? faces.length * 2
+                  ? variants.length * 2
                   : Math.ceil(Math.sqrt(entries.length)),
             h = size + (named ? 64 : 0);
           c.width = size * cols;
           c.height = h * Math.ceil(entries.length / cols);
           g.fillStyle = "#f8f5ea";
           g.fillRect(0, 0, c.width, c.height);
-          entries.forEach(({ name, face, dark }, i) => {
+          entries.forEach(({ name, face, dark, expression }, i) => {
             const x = (i % cols) * size,
               y = Math.floor(i / cols) * h;
             g.fillStyle = dark ? "#212437" : "#f8f5ea";
@@ -85,7 +121,11 @@ if (command === "sheet") {
             function stamp(s, u, v) {
               sprite.width = s;
               sprite.height = s;
-              render.draw(d, d.poses[name], face);
+              render.draw(
+                d,
+                named ? { ...d.poses[name], expression } : d.poses[name],
+                expression ? (d.poses[name].face ?? faces[0]) : face,
+              );
               g.drawImage(sprite, u, v);
             }
             stamp(size, x, y);
@@ -99,10 +139,10 @@ if (command === "sheet") {
           render.dispose();
           return c.toDataURL();
         },
-        { d, mode },
+        { d, ...entry },
       );
       if (url.length < 200) throw Error("Sheet exceeds browser canvas size");
-      write(out(mode + ".png"), Buffer.from(url.split(",")[1], "base64"));
+      write(out(entry.file + ".png"), Buffer.from(url.split(",")[1], "base64"));
     }
   } finally {
     await browser.close();

@@ -23,6 +23,21 @@ it("does not keep waking a clamped piece at the scene boundary", () => {
   expect(moves).toBeLessThan(30);
   expect(s.active).toBe(false);
 });
+it("retains the actual expression through instant and animated transitions", () => {
+  const design = structuredClone(d);
+  design.poses.wave.expression = design.expressions!.named.joy;
+  const s = scene(
+    [{ id: "a", x: 120, y: 170, w: 36, h: 220, mode: "character" }],
+    { bounds: { left: 0, right: 600, top: 0, bottom: 400 } },
+  );
+  const a = actor(s, "a", design, { size: 320, pose: "rest", face: "sleepy" });
+  a.to("wave", 20);
+  expect(a.pose.expression!.eyes).toEqual({ sleepy: 1 });
+  s.step(20);
+  a.update();
+  a.to("rest", 0);
+  expect(a.pose.expression!.eyes).toEqual({ joy: 1 });
+});
 it("reports taps, pickup, drop, handoff, transport and falling", () => {
   const s = scene(
     [
@@ -49,6 +64,7 @@ it("reports taps, pickup, drop, handoff, transport and falling", () => {
   s.step();
   a.update();
   expect(a.active).toBe(true);
+  expect(s.get("mail").angle).toBeCloseTo(0);
   const x = s.get("mail").x;
   for (let i = 0; i < 160; i++) {
     s.step();

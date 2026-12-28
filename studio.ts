@@ -1,5 +1,5 @@
 import { validate, type Design, type Pose } from "./check.ts";
-import { hit, reach, clamp, mix, move } from "./rig.ts";
+import { hit, reach, clamp, mix, move, expression } from "./rig.ts";
 import { palette, resize } from "./design.ts";
 import { mount } from "./webgl.ts";
 declare const initial: Design;
@@ -113,7 +113,90 @@ function reset() {
 }
 part.onchange = choices;
 shape.onchange = reset;
+const looks: Record<string, [number, number]> = {
+  "←": [-1, 0],
+  "↑": [0, -1],
+  "•": [0, 0],
+  "↓": [0, 1],
+  "→": [1, 0],
+};
+function features() {
+  const options = d.expressions;
+  el("features").hidden = el("featureKeys").hidden = !options;
+  if (!options) return;
+  const base = () => p.expression ?? expression(d, face);
+  for (const k of ["eyes", "mouth"] as const) {
+    const names = keys(options[k]),
+      select = el(k) as HTMLSelectElement,
+      slider = el(k + "Mix") as HTMLInputElement;
+    const weights = base()[k];
+    select.replaceChildren(...names.map((n) => new Option(n, n)));
+    slider.max = String((names.length - 1) * 100);
+    slider.value = String(
+      names.reduce((sum, n, i) => sum + (weights[n] ?? 0) * i * 100, 0),
+    );
+    slider.hidden = names.length < 2;
+    function label() {
+      const values = base()[k];
+      const current = names.find((n) => values[n] === 1);
+      select.value = current ?? "";
+      const desc = names
+        .filter((n) => values[n])
+        .map((n) => n + " " + Math.round(values[n] * 100) + "%")
+        .join(", ");
+      slider.setAttribute("aria-valuetext", desc);
+      if (!current) {
+        const opt = new Option(desc, "");
+        opt.disabled = true;
+        if (select.options.length > names.length) select.remove(names.length);
+        select.add(opt);
+        select.value = "";
+      }
+    }
+    label();
+    select.onchange = () => {
+      remember();
+      p = { ...p, expression: { ...base(), [k]: { [select.value]: 1 } } };
+      refresh();
+    };
+    let editing = false;
+    slider.oninput = () => {
+      if (!editing) remember();
+      editing = true;
+      const v = Number(slider.value) / 100,
+        i = Math.floor(v),
+        f = v - i;
+      const values: Record<string, number> = { [names[i]]: 1 - f };
+      if (f) values[names[i + 1]] = f;
+      p = { ...p, expression: { ...base(), [k]: values } };
+      label();
+      draw();
+      message(slider.getAttribute("aria-valuetext")!);
+    };
+    slider.onchange = () => (editing = false);
+  }
+  const [x, y] = base().gaze ?? [0, 0];
+  group(
+    "gaze",
+    keys(looks),
+    (k) => {
+      remember();
+      p = { ...p, expression: { ...base(), gaze: looks[k] } };
+      refresh();
+    },
+    keys(looks).find((k) => looks[k][0] === x && looks[k][1] === y),
+  );
+  el("gaze")
+    .querySelectorAll("button")
+    .forEach((b, i) =>
+      b.setAttribute(
+        "aria-label",
+        "Look " + ["left", "up", "ahead", "down", "right"][i],
+      ),
+    );
+}
 function refresh() {
+  features();
   setup();
   el("name").textContent = d.name;
   (el("undo") as HTMLButtonElement).disabled = !history.length;
@@ -123,6 +206,7 @@ function refresh() {
     (k) => {
       remember();
       face = k;
+      p = { ...p, face, expression: undefined };
       refresh();
     },
     face,
@@ -179,7 +263,11 @@ function run(duration: number, sample: (ms: number) => Pose, title: string) {
 }
 function choose(k: string) {
   remember();
-  const start = p;
+  const start = { ...p, face };
+  const target =
+    d.poses[k].face || d.poses[k].expression
+      ? d.poses[k]
+      : { ...d.poses[k], expression: p.expression };
   name = k;
   face = d.poses[k].face ?? face;
   const duration = matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -187,7 +275,7 @@ function choose(k: string) {
     : 360;
   run(
     duration,
-    (ms) => (duration ? mix(d, start, d.poses[k], ms / duration) : d.poses[k]),
+    (ms) => (duration ? mix(d, start, target, ms / duration) : target),
     k,
   );
 }
@@ -199,7 +287,11 @@ function play(k: string) {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
     const key = steps.find(([id]) => id !== steps.at(-1)![0])?.[0] ?? name;
     name = key;
-    p = d.poses[key];
+    const next = d.poses[key];
+    p =
+      next.face || next.expression
+        ? next
+        : { ...next, expression: start.expression };
     face = p.face ?? face;
     refresh();
     message(k + " · still / " + face);
@@ -345,7 +437,14 @@ document.onkeydown = (e) => {
   function next(list: string[], current: string, step = 1) {
     return list[(list.indexOf(current) + step + list.length) % list.length];
   }
-  if (k === "p") part.focus();
+  if (d.expressions && ["y", "m"].includes(k)) {
+    const channel = k === "y" ? "eyes" : "mouth",
+      s = el(channel) as HTMLSelectElement;
+    s.value = next(keys(d.expressions[channel]), s.value);
+    s.dispatchEvent(new Event("change"));
+  } else if (d.expressions && ["j", "i", "u", "k", "l"].includes(k))
+    el("gaze").querySelectorAll("button")["jiukl".indexOf(k)].click();
+  else if (k === "p") part.focus();
   else if (id[k]) el(id[k]).click();
   else if (k === "arrowright" || k === "arrowleft")
     choose(next(keys(d.poses), name, k === "arrowleft" ? -1 : 1));
