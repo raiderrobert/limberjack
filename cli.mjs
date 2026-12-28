@@ -38,6 +38,37 @@ if (command === "sheet") {
     await page.addScriptTag({
       content: asset("render.js"),
     });
+    const warnings = await page.evaluate((d) => {
+      const issues = new Set(),
+        canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 600;
+      const g = canvas.getContext("2d", { willReadFrequently: true });
+      for (const { path, shape } of L.inventory(d)) {
+        if (!shape[8]) continue;
+        if (shape[9]?.width) {
+          if (shape[9].cap === "flat") issues.add("Flat line ends: " + path);
+          continue;
+        }
+        const [w, h] = shape[9]?.view ?? [shape[3], shape[4]];
+        const p = new Path2D(path);
+        function raster(rule) {
+          g.resetTransform();
+          g.clearRect(0, 0, 600, 600);
+          g.setTransform(299 / w, 0, 0, 299 / h, 300, 300);
+          g.fill(p, rule);
+          return g.getImageData(0, 0, 600, 600).data;
+        }
+        const even = raster("evenodd"),
+          solid = raster("nonzero");
+        for (let i = 3; i < even.length; i += 4)
+          if (Math.abs(even[i] - solid[i]) > 8) {
+            issues.add("Different evenodd and nonzero fills: " + path);
+            break;
+          }
+      }
+      return [...issues];
+    }, d);
+    for (const issue of warnings) console.warn("Brush warning:", issue);
     const faces = Object.keys(d.faces);
     const variants = faces.map((face) => ({ face }));
     if (d.expressions) {

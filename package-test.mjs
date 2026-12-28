@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   mkdtempSync,
   cpSync,
@@ -23,7 +23,8 @@ try {
   cpSync("examples/vite", cwd, { recursive: true });
   writeFileSync(
     join(cwd, "drawing.ts"),
-    `import {drawing,type Design,type DrawShape} from "limberjack/drawing"
+    `import {paths,drawing,type Design,type DrawShape} from "limberjack/drawing"
+export function prepare(d:Design):string[]{return paths(d)}
 export function brush(d:Design):DrawShape[]{return drawing(d,d.poses.rest,"joy")}`,
   );
   execFileSync(
@@ -31,8 +32,10 @@ export function brush(d:Design):DrawShape[]{return drawing(d,d.poses.rest,"joy")
     [
       "--input-type=module",
       "-e",
-      `import {drawing} from "limberjack/drawing"
+      `import {drawing,paths} from "limberjack/drawing"
   import d from "limberjack/example.json" with {type:"json"}
+  const catalog=new Set(paths(d))
+  if(!drawing(d,d.poses.delivery,"joy").every(s=>catalog.has(s.path)))throw Error("unknown path")
   if(!drawing(d,d.poses.delivery,"joy").some(s=>s.line))throw Error("missing stroke")`,
     ],
     { cwd },
@@ -64,6 +67,22 @@ export function brush(d:Design):DrawShape[]{return drawing(d,d.poses.rest,"joy")
     "proof",
   );
   assert.ok(readFileSync(join(cwd, "proof/sheet.png")).length > 10000);
+  const testDesign = JSON.parse(readFileSync("example.json", "utf8"));
+  testDesign.poses = { rest: testDesign.poses.rest };
+  testDesign.moves = {};
+  testDesign.parts.body.shapes.push(
+    ["ink", 0, 0, 10, 10, 0, -1, 1, "M-8 -8H8V8H-8Z M-4 -4H4V4H-4Z"],
+    ["ink", 0, 0, 10, 10, 0, -1, 1, "M-6 0H6", { width: 2, cap: "flat" }],
+  );
+  writeFileSync(join(cwd, "brush.json"), JSON.stringify(testDesign));
+  const warnings = spawnSync(
+    process.execPath,
+    ["node_modules/limberjack/dist/cli.js", "sheet", "brush.json", "brush"],
+    { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+  );
+  assert.equal(warnings.status, 0, warnings.stderr);
+  assert.match(warnings.stderr, /Flat line ends/);
+  assert.match(warnings.stderr, /Different evenodd and nonzero/);
   await build({ root: cwd, build: { outDir: "site" } });
   const browser = await chromium.launch({
     args: ["--enable-unsafe-swiftshader"],

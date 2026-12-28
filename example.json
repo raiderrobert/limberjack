@@ -38,6 +38,7 @@
     },
     "head": {
       "role": "head",
+      "look": { "turn": [-6, 6], "slide": [-1, 1] },
       "parent": "body",
       "at": [8, -72],
       "layer": 4,

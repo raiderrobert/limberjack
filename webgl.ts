@@ -8,6 +8,8 @@ layout(location=3) in vec4 surface;
 layout(location=4) in vec4 finish;
 layout(location=5) in vec4 geometry;
 layout(location=6) in vec4 limits;
+uniform vec2 stretch;
+flat out vec2 effect;
 flat out vec2 ends;
 flat out vec4 detail;
 flat out vec4 line;
@@ -21,11 +23,11 @@ flat out vec2 light;
 void main(){
  vec2 signv=vec2((gl_VertexID&1)*2-1,(gl_VertexID>>1)*2-1);
  detail=finish;mat=surface;facing=sign(params.w);
- line=geometry;ends=limits.xy;
+ line=geometry;ends=limits.xy;effect=limits.zw;
  extent=box.zw;
  p=signv*(extent+vec2(abs(params.w)));
  mat2 rot=mat2(params.x,params.y,-params.y,params.x);
- vec2 q=box.xy+rot*p;
+ vec2 q=box.xy+(rot*p)*stretch;
  gl_Position=vec4(q.x,-q.y,0,1);
  color=tint;radius=params.z;
  light=vec2(-.46,-.88)*rot;
@@ -33,6 +35,7 @@ void main(){
 const fragment = `#version 300 es
 precision highp float;
 flat in vec2 ends;
+flat in vec2 effect;
 flat in vec4 detail;
 flat in vec4 line;
 uniform highp sampler2D segments;
@@ -101,6 +104,8 @@ void main(){
  rgb+=vec3(mat.y*((detail.w>0.?smoothstep(-detail.w,detail.w,axis):step(0.,axis))-.5));
  rgb*=1.-.19*shadow-.43*step(1.-shadow*.57,dots)*(detail.y>0.?min(1.,width):1.);
  }
+ if(effect.x>0.)alpha*=effect.x*exp(-3.2*dot(uv,uv));
+ if(effect.y>0.)alpha*=step(1.-effect.y,noise+.5);
  pixel=vec4(clamp(rgb,0.,1.)*alpha,alpha);
 }`;
 export function mount(canvas: HTMLCanvasElement) {
@@ -130,6 +135,7 @@ export function mount(canvas: HTMLCanvasElement) {
   if (!gl.getProgramParameter(program, gl.LINK_STATUS))
     throw Error(gl.getProgramInfoLog(program)!);
   gl.useProgram(program);
+  const stretch = gl.getUniformLocation(program, "stretch");
   const buffer = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
   for (let i = 0; i < 7; i++) {
@@ -149,6 +155,8 @@ export function mount(canvas: HTMLCanvasElement) {
   return {
     draw(d: Design, p: Pose, face: string | Expression) {
       const list = drawing(d, p, face);
+      const [sx, sy] = p.frame ?? [1, 1];
+      gl.uniform2f(stretch, sx, sy);
       if (data.length < list.length * 28)
         data = new Float32Array(list.length * 56);
       let i = 0,
@@ -184,8 +192,8 @@ export function mount(canvas: HTMLCanvasElement) {
             y * scale,
             w * scale,
             h * scale,
-            (a * flip * u) / w,
-            (b * flip * u) / w,
+            (a * flip * u) / (w * sx),
+            (b * flip * u) / (w * sy),
             r < 0 ? r : r * scale,
             (flip * 4) / canvas.width,
             (rgb >> 16) / 255,
@@ -206,8 +214,8 @@ export function mount(canvas: HTMLCanvasElement) {
             flat ? 1 : 0,
             first,
             last,
-            0,
-            0,
+            material.glow ?? 0,
+            material.grainOnly ?? 0,
           ],
           i,
         );
