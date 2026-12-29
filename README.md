@@ -33,3 +33,7 @@ Import `paths` and `drawing` from `limberjack/drawing` to [draw into an existing
 [Edit the JSON or connect a scene](GUIDE.md) · [Load a character on demand with Vite](examples/vite/main.ts)
 
 From a checkout, run `pnpm install`, `pnpm exec playwright install chromium --only-shell`, `pnpm build`, then `pnpm test`. Run `pnpm sheet` for the full sheet.
+
+## License
+
+[MIT](LICENSE)
